@@ -55,3 +55,8 @@ deps = ["fastapi", "wxconfig", "wxdb", "wxmodel", "wxtransform"]
 [members.admin-api]
 kind = "python"
 deps = ["fastapi", "wxconfig", "wxdb", "wxmodel", "wxqc", "wxtransform"]
+
+[members.web-ui]
+kind = "web"
+# a library: the apps bundle its sources
+checks = ["format", "typecheck", "test"]
