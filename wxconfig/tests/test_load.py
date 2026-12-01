@@ -28,3 +28,7 @@ def test_unrelated_environment_is_ignored():
 def test_a_port_that_is_not_a_number_names_the_key():
     with pytest.raises(ConfigError, match=r"http\.port"):
         load(env={"WX_HTTP_PORT": "eighty"})
+
+
+def test_cors_origins_default_to_the_dev_servers():
+    assert load(env={}).http.cors_origins == ("http://localhost:5173", "http://localhost:5174")

@@ -25,6 +25,7 @@ class HttpSettings:
     host: str
     port: int
     request_timeout: timedelta
+    cors_origins: tuple[str, ...]
 
 
 @dataclass(frozen=True, slots=True)
@@ -57,6 +58,7 @@ def _settings(tree: ConfigTree) -> Settings:
             host=tree.get_string("http.host"),
             port=tree.get_int("http.port"),
             request_timeout=tree.get_duration("http.request-timeout"),
+            cors_origins=tuple(tree.as_dict()["http"]["cors-origins"]),
         ),
         qc=QcSettings(
             max_step_per_hour={k: float(v) for k, v in tree.get_config("qc.max-step-per-hour").as_dict().items()},
