@@ -142,21 +142,40 @@ class Store:
             return len(rows)
 
     def observations(
-        self, station_id: str, start: datetime | None = None, end: datetime | None = None
+        self, station_id: str, start: datetime | None = None, end: datetime | None = None, corrected: bool = False
     ) -> list[Observation]:
-        """Observations of a station from `start` (inclusive) to `end` (exclusive), oldest first."""
+        """Observations of a station from `start` (inclusive) to `end` (exclusive), oldest first; with `corrected`,
+        every approved correction replaces the value it corrects."""
+        lo = _epoch(start) if start else -(2**62)
+        hi = _epoch(end) if end else 2**62
         with self._lock:
-            lo = _epoch(start) if start else -(2**62)
-            hi = _epoch(end) if end else 2**62
             rows = self._conn.execute(
                 "SELECT time, variable, value FROM reading WHERE station_id = ? AND time >= ? AND time < ? "
                 "ORDER BY time, variable",
                 (station_id, lo, hi),
-            )
-            by_time: dict[int, dict[Variable, float | None]] = {}
-            for time, variable, value in rows:
-                by_time.setdefault(time, {})[Variable(variable)] = value
-            return [Observation(station_id, datetime.fromtimestamp(t, UTC), values) for t, values in by_time.items()]
+            ).fetchall()
+            fixes = {}
+            if corrected:
+                fixes = {
+                    (t, v): p
+                    for t, v, p in self._conn.execute(
+                        "SELECT time, variable, proposed FROM correction WHERE station_id = ? AND status = 'approved' "
+                        "AND time >= ? AND time < ? ORDER BY id",
+                        (station_id, lo, hi),
+                    )
+                }
+        by_time: dict[int, dict[Variable, float | None]] = {}
+        for time, variable, value in rows:
+            by_time.setdefault(time, {})[Variable(variable)] = fixes.get((time, variable), value)
+        return [Observation(station_id, datetime.fromtimestamp(t, UTC), values) for t, values in by_time.items()]
+
+    def corrected_values(self, station_id: str) -> set[tuple[datetime, Variable]]:
+        """(time, variable) of every value an approved correction replaces."""
+        with self._lock:
+            rows = self._conn.execute(
+                "SELECT time, variable FROM correction WHERE station_id = ? AND status = 'approved'", (station_id,)
+            ).fetchall()
+        return {(datetime.fromtimestamp(t, UTC), Variable(v)) for t, v in rows}
 
     def replace_flags(
         self, station_id: str, start: datetime | None, end: datetime | None, flags: Iterable[StoredFlag]
