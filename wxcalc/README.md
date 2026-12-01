@@ -10,6 +10,7 @@ Weather calculations as a C ABI shared library, written in Zig. No dependencies 
 | `wx_heat_index(temp_c, rh_pct, out)` | NWS Rothfusz regression, equals the air temperature below 26.7 C |
 | `wx_sea_level_pressure(station_hpa, elevation_m, temp_c, out)` | station pressure reduced to sea level, standard lapse rate |
 | `wx_relative_humidity(temp_c, dew_point_c, out)` | inverse of `wx_dew_point` |
+| `wx_wind_mean(speed_ms, direction_deg, n, out_speed, out_direction)` | vector mean of wind readings |
 
 Every function returns `WX_OK` (0) or `WX_INVALID_ARGUMENT` (1). The header is `include/wxcalc.h`.
 
