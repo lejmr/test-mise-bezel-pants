@@ -9,3 +9,6 @@ kind = "zig"
 
 [members.wxmodel]
 kind = "python"
+
+[members.wxunits]
+kind = "python"

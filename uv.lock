@@ -5,6 +5,7 @@ requires-python = ">=3.13"
 [manifest]
 members = [
     "wxmodel",
+    "wxunits",
 ]
 
 [manifest.dependency-groups]
@@ -129,3 +130,8 @@ wheels = [
 name = "wxmodel"
 version = "0.1.0"
 source = { editable = "wxmodel" }
+
+[[package]]
+name = "wxunits"
+version = "0.1.0"
+source = { editable = "wxunits" }
