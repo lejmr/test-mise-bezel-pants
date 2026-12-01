@@ -1,0 +1,2 @@
+# Harness data, not part of the app and not replayed into the variants: the members, their kind and their edges.
+# A dependency is a member name, or { on = "member", via = "file" } when only that file of the member is used.
