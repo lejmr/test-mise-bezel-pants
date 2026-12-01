@@ -3,3 +3,6 @@
 
 [members.hocon]
 kind = "zig"
+
+[members.wxcalc]
+kind = "zig"
