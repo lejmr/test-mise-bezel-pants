@@ -1,0 +1,12 @@
+{
+  "name": "@wx/client",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "gen": "openapi-typescript ../data-api/openapi.json -o src/generated/data.d.ts",
+    "typecheck": "bun run gen && tsc --noEmit"
+  }
+}

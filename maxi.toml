@@ -60,3 +60,8 @@ deps = ["fastapi", "wxconfig", "wxdb", "wxmodel", "wxqc", "wxtransform"]
 kind = "web"
 # a library: the apps bundle its sources
 checks = ["format", "typecheck", "test"]
+
+[members.web-client]
+kind = "web"
+deps = [{ on = "data-api", via = "openapi.json" }]
+checks = ["format", "typecheck", "test"]
