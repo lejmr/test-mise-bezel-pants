@@ -77,3 +77,9 @@ deps = ["web-ui", "web-client"]
 [members.simulator]
 kind = "python"
 deps = ["wxmodel"]
+
+[members.e2e]
+kind = "python"
+deps = ["admin-api", "data-api", "ingest-api", "simulator", "wxconfig", "wxdb"]
+# tests only, nothing to build
+checks = ["format", "lint", "typecheck", "test"]
