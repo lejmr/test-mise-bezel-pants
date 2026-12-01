@@ -1,6 +1,8 @@
 import { expect, test } from "bun:test";
+import type { StationFlag } from "@wx/client";
+import { parseRoute } from "./route.ts";
 import { session } from "./session.ts";
-import { loginForm, stationTable } from "./views.ts";
+import { flagTable, loginForm, stationAdmin, stationTable } from "./views.ts";
 
 test("login form, with an escaped error", () => {
   expect(loginForm()).toContain('type="password"');
@@ -23,4 +25,31 @@ test("session keeps the trimmed token until logout", () => {
   expect(session.token(store)).toBe("t0ken");
   session.logout(store);
   expect(session.token(store)).toBeNull();
+});
+
+const praha = { id: "praha", name: "Praha", latitude: 50, longitude: 14, elevation_m: 300 };
+const flag: StationFlag = {
+  station_id: "praha",
+  time: "2026-11-01T05:00:00Z",
+  variable: "temp_c",
+  value: 25,
+  kinds: ["step", "spike"],
+};
+
+test("flags in Czech", () => {
+  const html = flagTable([flag]);
+  expect(html).toContain("<td>Teplota</td>");
+  expect(html).toContain("skok, špička");
+  expect(flagTable([])).toContain("Nic podezřelého");
+});
+
+test("station admin page with a QC report", () => {
+  const html = stationAdmin(praha, [flag], { station_id: "praha", checked: 48, flags: [flag] });
+  expect(html).toContain('data-action="qc" data-station="praha"');
+  expect(html).toContain("Zkontrolováno 48 měření, podezřelých hodnot: 1.");
+});
+
+test("routes", () => {
+  expect(parseRoute("#/station/praha")).toEqual({ page: "station", id: "praha" });
+  expect(parseRoute("#/")).toEqual({ page: "stations" });
 });
