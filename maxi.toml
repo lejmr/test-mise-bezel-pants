@@ -43,3 +43,7 @@ deps = ["wxcalc"]
 [members.wxdb]
 kind = "python"
 deps = ["wxmodel", "wxconfig"]
+
+[members.ingest-api]
+kind = "python"
+deps = ["fastapi", "wxconfig", "wxdb", "wxmodel"]
