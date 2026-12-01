@@ -29,3 +29,14 @@ def test_proposals_from_stored_flags_are_pending_once(client, store):
     assert client.post("/corrections/propose/praha").json()["proposed"] == 0
     pending = client.get("/corrections", params={"status": "pending"}).json()
     assert [(c["time"][11:13], c["original"]) for c in pending] == [("06", 25.0), ("07", 5.2)]
+
+
+def test_approve_and_reject_once(client, store):
+    store.put_observations(hourly([5.0, 5.2, 5.1, 5.3, 5.2, 5.1, 25.0, 5.2, 5.1, 5.3, 5.2, 5.1, 5.2]))
+    client.post("/qc/praha")
+    client.post("/corrections/propose/praha")
+    first, second = client.get("/corrections").json()
+    assert client.post(f"/corrections/{first['id']}/approve").json()["status"] == "approved"
+    assert client.post(f"/corrections/{second['id']}/reject").json()["status"] == "rejected"
+    assert client.post(f"/corrections/{first['id']}/reject").status_code == 409
+    assert [a for _, a, _ in store.audit()] == ["approved", "rejected"]

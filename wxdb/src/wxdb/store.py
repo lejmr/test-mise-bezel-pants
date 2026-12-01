@@ -49,6 +49,14 @@ CREATE TABLE correction (
 );
 CREATE UNIQUE INDEX correction_pending ON correction(station_id, time, variable) WHERE status = 'pending';
 """,
+    """
+CREATE TABLE audit (
+    id INTEGER PRIMARY KEY,
+    correction_id INTEGER NOT NULL REFERENCES correction(id),
+    action TEXT NOT NULL,  -- approved, rejected
+    at INTEGER NOT NULL
+);
+""",
 ]
 
 
@@ -201,6 +209,28 @@ class Store:
         return [
             Correction(i, s, datetime.fromtimestamp(t, UTC), Variable(v), o, p, st) for i, s, t, v, o, p, st in rows
         ]
+
+    def decide(self, correction_id: int, action: str, at: datetime) -> Correction | None:
+        """Approves or rejects a pending correction and records it in the audit log; None when none is pending."""
+        if action not in ("approved", "rejected"):
+            raise ValueError(f"unknown action {action}")
+        with self._lock, self._conn as c:
+            cursor = c.execute(
+                "UPDATE correction SET status = ? WHERE id = ? AND status = 'pending'", (action, correction_id)
+            )
+            if cursor.rowcount != 1:
+                return None
+            c.execute(
+                "INSERT INTO audit (correction_id, action, at) VALUES (?, ?, ?)", (correction_id, action, _epoch(at))
+            )
+        (decided,) = [x for x in self.corrections() if x.id == correction_id]
+        return decided
+
+    def audit(self) -> list[tuple[int, str, datetime]]:
+        """(correction id, action, time) of every decision, oldest first."""
+        with self._lock:
+            rows = self._conn.execute("SELECT correction_id, action, at FROM audit ORDER BY id").fetchall()
+        return [(cid, action, datetime.fromtimestamp(at, UTC)) for cid, action, at in rows]
 
     def counts(self) -> dict[str, tuple[int, datetime | None]]:
         """Per station: how many values are stored and the time of the newest one."""
