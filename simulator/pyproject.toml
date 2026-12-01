@@ -1,0 +1,17 @@
+[project]
+name = "simulator"
+version = "0.1.0"
+description = "Synthetic stations: plausible observations with injected sensor faults, sent to the ingest API"
+readme = "README.md"
+requires-python = ">=3.13"
+dependencies = ["wxmodel"]
+
+[tool.uv.sources]
+wxmodel = { workspace = true }
+
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/simulator"]

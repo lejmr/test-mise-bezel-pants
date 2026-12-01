@@ -73,3 +73,7 @@ deps = ["web-ui", "web-client"]
 [members.web-admin]
 kind = "web"
 deps = ["web-ui", "web-client"]
+
+[members.simulator]
+kind = "python"
+deps = ["wxmodel"]
