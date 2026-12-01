@@ -1,3 +1,4 @@
 from .model import Observation, Station, Variable
+from .plausibility import InvalidObservation, Problem, check, problems
 
-__all__ = ["Observation", "Station", "Variable"]
+__all__ = ["InvalidObservation", "Observation", "Problem", "Station", "Variable", "check", "problems"]
