@@ -19,6 +19,11 @@ class StationOut(BaseModel):
     elevation_m: float
 
 
+class StationSummary(StationOut):
+    values: int
+    newest: AwareDatetime | None
+
+
 class Point(BaseModel):
     time: AwareDatetime
     temp_c: float | None = None
@@ -73,8 +78,14 @@ def create_app(store: Store | None = None, settings: Settings | None = None) -> 
         raise HTTPException(404, f"unknown station {station_id}")
 
     @app.get("/stations")
-    def stations() -> list[StationOut]:
-        return [StationOut(**s.to_dict()) for s in app.state.store.stations()]
+    def stations() -> list[StationSummary]:
+        """Every station with how many values it has delivered and when the newest is from."""
+        counts = app.state.store.counts()
+        out = []
+        for s in app.state.store.stations():
+            values, newest = counts.get(s.id, (0, None))
+            out.append(StationSummary(**s.to_dict(), values=values, newest=newest))
+        return out
 
     @app.get("/stations/{station_id}")
     def station(station_id: str) -> StationOut:

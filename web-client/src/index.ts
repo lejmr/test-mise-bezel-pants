@@ -16,5 +16,6 @@ export {
   type Quality,
   type Series,
   type Station,
+  type StationSummary,
 } from "./data.ts";
 export { ApiError, type Fetch } from "./http.ts";
