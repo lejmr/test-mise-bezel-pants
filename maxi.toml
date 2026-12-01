@@ -65,3 +65,7 @@ checks = ["format", "typecheck", "test"]
 kind = "web"
 deps = [{ on = "data-api", via = "openapi.json" }, { on = "admin-api", via = "openapi.json" }]
 checks = ["format", "typecheck", "test"]
+
+[members.web-user]
+kind = "web"
+deps = ["web-ui", "web-client"]
