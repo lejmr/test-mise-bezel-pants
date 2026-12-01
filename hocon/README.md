@@ -63,7 +63,7 @@ The rest of this page reads these two files.
 Requires Zig 0.16.
 
 ```sh
-zig fetch --save https://github.com/lejmr/zig-hocon/archive/refs/tags/v0.4.0.tar.gz
+zig fetch --save https://github.com/lejmr/zig-hocon/archive/refs/tags/v0.5.0.tar.gz
 ```
 
 That records the dependency in `build.zig.zon`, pinned by its content hash. Then hand the module to your program in `build.zig`:
@@ -213,7 +213,7 @@ b.step("check-config", "Check the config against Config").dependOn(&check.step);
 |---|---|---|
 | Java <sub>typesafe/config 1.4.9</sub> | 90% (399/445) | 99% (442/445) |
 | pyhocon <sub>pyhocon 0.3.63</sub> | 70% (312/445) | 66% (295/445) |
-| zig-hocon <sub>zig-hocon code@2e2d01f</sub> | 99% (442/445) | 90% (399/445) |
+| zig-hocon <sub>zig-hocon code@b508d21</sub> | 99% (442/445) | 90% (399/445) |
 
 <!-- conformance:end -->
 
