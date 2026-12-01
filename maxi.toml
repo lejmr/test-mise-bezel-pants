@@ -3,6 +3,8 @@
 
 [members.hocon]
 kind = "zig"
+# `python` copies libhocon into the zig_hocon member (hocon-py/), which loads it from there
+commands = { build = ["zig", "build", "-Doptimize=ReleaseFast", "install", "python"] }
 
 [members.wxcalc]
 kind = "zig"
@@ -17,3 +19,11 @@ kind = "python"
 kind = "python"
 # upstream type checks with ty 0.0.78 (its own lock); the monorepo's newer ty reports 38 findings in code we do not own
 checks = ["format", "lint", "test", "build"]
+
+[members.zig_hocon]
+kind = "python"
+dir = "hocon-py"
+deps = ["hocon"]
+# upstream runs pytest and mypy on the package, no ruff: the same checks with the monorepo's tools
+checks = ["typecheck", "test", "build"]
+commands = { typecheck = ["uv", "run", "--no-sync", "ty", "check", "zig_hocon"] }
