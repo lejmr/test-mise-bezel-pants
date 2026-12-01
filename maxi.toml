@@ -27,3 +27,7 @@ deps = ["hocon"]
 # upstream runs pytest and mypy on the package, no ruff: the same checks with the monorepo's tools
 checks = ["typecheck", "test", "build"]
 commands = { typecheck = ["uv", "run", "--no-sync", "ty", "check", "zig_hocon"] }
+
+[members.wxconfig]
+kind = "python"
+deps = ["zig_hocon"]
