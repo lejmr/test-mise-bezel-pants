@@ -1,4 +1,4 @@
-import type { QcReport, QueueItem, Station, StationFlag } from "@wx/client";
+import type { AuditEntry, QcReport, QueueItem, Station, StationFlag } from "@wx/client";
 import { escapeHtml, formatTime, formatValue, LABELS, table } from "@wx/ui";
 
 export function loginForm(error = ""): string {
@@ -68,4 +68,18 @@ export function stationAdmin(
     "<h2>Příznaky</h2>",
     flagTable(flags),
   ].join("");
+}
+
+const ACTION_LABEL: Record<string, string> = { approved: "schváleno", rejected: "zamítnuto" };
+
+export function auditPage(entries: AuditEntry[]): string {
+  return `<h1>Rozhodnutí</h1>${table(
+    entries,
+    [
+      { header: "Čas", cell: (e) => formatTime(e.at) },
+      { header: "Korekce", cell: (e) => `#${e.correction_id}`, align: "right" },
+      { header: "Rozhodnutí", cell: (e) => ACTION_LABEL[e.action] ?? e.action },
+    ],
+    "Zatím žádná rozhodnutí",
+  )}`;
 }
