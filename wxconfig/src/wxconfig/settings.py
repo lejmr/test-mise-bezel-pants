@@ -35,10 +35,16 @@ class QcSettings:
 
 
 @dataclass(frozen=True, slots=True)
+class IngestSettings:
+    max_batch: int
+
+
+@dataclass(frozen=True, slots=True)
 class Settings:
     database: DatabaseSettings
     http: HttpSettings
     qc: QcSettings
+    ingest: IngestSettings
 
 
 def _settings(tree: ConfigTree) -> Settings:
@@ -57,6 +63,7 @@ def _settings(tree: ConfigTree) -> Settings:
             flatline_after=tree.get_duration("qc.flatline-after"),
             spike_sigma=tree.get_float("qc.spike-sigma"),
         ),
+        ingest=IngestSettings(max_batch=tree.get_int("ingest.max-batch")),
     )
 
 
