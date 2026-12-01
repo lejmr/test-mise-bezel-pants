@@ -35,3 +35,7 @@ deps = ["zig_hocon"]
 [members.wxtransform]
 kind = "python"
 deps = ["wxcalc", "wxmodel", "wxunits"]
+
+[members.wxqc]
+kind = "zig"
+deps = ["wxcalc"]
