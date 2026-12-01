@@ -30,6 +30,11 @@ class CorrectionOut(BaseModel):
     status: str
 
 
+class QueueItem(CorrectionOut):
+    kinds: list[str]
+    severity: float
+
+
 class Proposed(BaseModel):
     station_id: str
     proposed: int
@@ -99,6 +104,18 @@ def create_app(store: Store | None = None, settings: Settings | None = None) -> 
     @app.get("/corrections")
     def corrections(status: str | None = None, station_id: str | None = None) -> list[CorrectionOut]:
         return [out(c) for c in app.state.store.corrections(status, station_id)]
+
+    @app.get("/corrections/queue")
+    def queue(station_id: str | None = None) -> list[QueueItem]:
+        """Pending corrections, most severe first: flagged by more checks, then the larger change."""
+        store = app.state.store
+        kinds = {(f.station_id, f.time, f.variable): f.kinds for f in store.flags(station_id)}
+        items = []
+        for c in store.corrections("pending", station_id):
+            found = kinds.get((c.station_id, c.time, c.variable), ())
+            severity = len(found) * 1000 + abs(c.original - c.proposed)
+            items.append(QueueItem(**out(c).model_dump(), kinds=sorted(found), severity=round(severity, 3)))
+        return sorted(items, key=lambda i: (-i.severity, i.id))
 
     def decide(correction_id: int, action: str) -> CorrectionOut:
         decided = app.state.store.decide(correction_id, action, datetime.now(UTC))
