@@ -31,3 +31,7 @@ commands = { typecheck = ["uv", "run", "--no-sync", "ty", "check", "zig_hocon"] 
 [members.wxconfig]
 kind = "python"
 deps = ["zig_hocon"]
+
+[members.wxtransform]
+kind = "python"
+deps = ["wxcalc", "wxmodel"]
