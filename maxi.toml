@@ -6,3 +6,6 @@ kind = "zig"
 
 [members.wxcalc]
 kind = "zig"
+
+[members.wxmodel]
+kind = "python"
