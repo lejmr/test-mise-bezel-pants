@@ -40,3 +40,16 @@ def test_pages_cover_the_series_once(client):
         assert page["total"] == 72
         seen += [p["time"] for p in page["points"]]
     assert len(seen) == len(set(seen)) == 72
+
+
+def test_points_carry_the_rain_intensity(client, store):
+    from datetime import timedelta
+
+    from wxmodel import Observation, Variable
+
+    from .conftest import T0
+
+    store.put_observations([Observation("praha", T0 + timedelta(days=1), {Variable.PRECIPITATION: 1.5})])
+    point = client.get("/stations/praha/latest").json()
+    assert point["precip_intensity"] == "moderate"  # 1.5 mm in 20 minutes is 4.5 mm/h
+    assert client.get("/stations/praha/series", params={"limit": 1}).json()["points"][0]["precip_intensity"] is None
