@@ -83,3 +83,7 @@ export function auditPage(entries: AuditEntry[]): string {
     "Zatím žádná rozhodnutí",
   )}`;
 }
+
+export function failure(message: string): string {
+  return `<p role="alert">Akce se nepovedla: ${escapeHtml(message)}</p><p><a href="#/">Zpět</a></p>`;
+}
