@@ -12,3 +12,8 @@ kind = "python"
 
 [members.wxunits]
 kind = "python"
+
+[members.fastapi]
+kind = "python"
+# upstream type checks with ty 0.0.78 (its own lock); the monorepo's newer ty reports 38 findings in code we do not own
+checks = ["format", "lint", "test", "build"]
