@@ -1,4 +1,4 @@
-import type { QcReport, Station, StationFlag } from "@wx/client";
+import type { QcReport, QueueItem, Station, StationFlag } from "@wx/client";
 import { escapeHtml, formatTime, formatValue, LABELS, table } from "@wx/ui";
 
 export function loginForm(error = ""): string {
@@ -32,14 +32,37 @@ export function flagTable(flags: StationFlag[]): string {
   );
 }
 
-export function stationAdmin(station: Station, flags: StationFlag[], report: QcReport | null = null): string {
+export function queueTable(queue: QueueItem[]): string {
+  return table(
+    queue,
+    [
+      { header: "Čas", cell: (q) => formatTime(q.time) },
+      { header: "Veličina", cell: (q) => LABELS[q.variable] ?? q.variable },
+      { header: "Naměřeno", cell: (q) => formatValue(q.variable, q.original), align: "right" },
+      { header: "Návrh", cell: (q) => formatValue(q.variable, q.proposed), align: "right" },
+      { header: "Kontroly", cell: (q) => q.kinds.map((k) => KIND_LABEL[k] ?? k).join(", ") },
+    ],
+    "Žádné korekce ke schválení",
+  );
+}
+
+export function stationAdmin(
+  station: Station,
+  flags: StationFlag[],
+  report: QcReport | null = null,
+  queue: QueueItem[] = [],
+): string {
+  const id = escapeHtml(station.id);
   return [
     '<p><a href="#/">← Stanice</a></p>',
     `<h1>${escapeHtml(station.name)}</h1>`,
-    `<p><button data-action="qc" data-station="${escapeHtml(station.id)}">Spustit kontrolu kvality</button></p>`,
+    `<p><button data-action="qc" data-station="${id}">Spustit kontrolu kvality</button> `,
+    `<button data-action="propose" data-station="${id}">Navrhnout korekce</button></p>`,
     report
       ? `<p>Zkontrolováno ${report.checked} měření, podezřelých hodnot: ${report.flags.length}.</p>`
       : "",
+    "<h2>Ke schválení</h2>",
+    queueTable(queue),
     "<h2>Příznaky</h2>",
     flagTable(flags),
   ].join("");
