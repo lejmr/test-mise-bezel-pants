@@ -1,5 +1,5 @@
 [tool.uv.workspace]
-members = ["fastapi", "wxmodel", "wxunits", "hocon-py", "wxconfig", "wxtransform"]
+members = ["fastapi", "wxmodel", "wxunits", "hocon-py", "wxconfig", "wxtransform", "wxdb"]
 
 [dependency-groups]
 dev = [

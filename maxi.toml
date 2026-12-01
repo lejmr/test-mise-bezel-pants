@@ -39,3 +39,7 @@ deps = ["wxcalc", "wxmodel", "wxunits"]
 [members.wxqc]
 kind = "zig"
 deps = ["wxcalc"]
+
+[members.wxdb]
+kind = "python"
+deps = ["wxmodel", "wxconfig"]
