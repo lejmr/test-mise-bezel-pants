@@ -358,8 +358,23 @@ fn isRaw(text: []const u8) bool {
     while (last > 0 and text[last] & 0xC0 == 0x80) last -= 1;
     if (whitespaceLen(text) > 0 or whitespaceLen(text[last..]) > 0) return false;
     var at: ?usize = null;
-    Ast.checkNumbers(.{ .kind = .value, .children = &.{}, .value = text }, number.checkNumber, &at) catch return false;
+    Ast.checkNumbers(.{ .kind = .value, .children = &.{}, .value = text }, readsAlike, &at) catch return false;
     return true;
+}
+
+/// A word that is a run of number characters but no JSON number, `01` or
+/// `1.2.3`, is text to zig-hocon and to the spec, but typesafe/config and
+/// pyhocon read `01` as 1, so it goes out quoted for whoever reads it next.
+/// With text after the run, `5EB` or `1.2.3x`, all of them read text. So does
+/// zig-hocon `1e+5.x`, but typesafe/config and pyhocon reject a `+` in a run
+/// that is no number, so that goes out quoted too.
+fn readsAlike(word: []const u8) number.NumberError!void {
+    try number.checkPlus(word);
+    if (word.len == 0 or !(std.ascii.isDigit(word[0]) or word[0] == '-')) return;
+    const end = std.mem.indexOfNone(u8, word, "0123456789+-.eE") orelse word.len;
+    const run = word[0..end];
+    if (std.mem.indexOfScalar(u8, run, '+') != null and !number.isJsonNumber(run)) return error.BadNumber;
+    if (end == word.len and !number.isJsonNumber(word)) return error.BadNumber;
 }
 
 // ---------------------------------------------------------------------------
@@ -773,8 +788,7 @@ test "stringify.a concatenation is written part by part" {
 // only at the root is the path as written alone. A self-reference is the layers
 // below it, over the path as written, a `+=` too. Each compacted file reads
 // back as the original does with none of the variables and with those `some`
-// sets. Row 10 is a known loss: it reads a variable `a` the original never
-// does, and differs once one is set.
+// sets.
 test "stringify.a kept ref from an include inside a block keeps its fallback" {
     const rows = [_]struct { inner: []const u8, root: []const u8, want: []const u8 }{
         // The scoped `x.y` waits for an optional: without it, the root's `x.y`.
@@ -792,12 +806,12 @@ test "stringify.a kept ref from an include inside a block keeps its fallback" {
         .{ .inner = "url = ${host}", .root = "host = ${HOST}", .want = "common {\n  url = ${host}\n}\nhost = ${HOST}\n" },
         .{ .inner = "a += 1", .root = "a = ${?L[]}\na += 0", .want = "common {\n  a = ${?a}[1]\n}\na = ${?L[]}\na += 0\n" },
         // A self-reference finds the layers below it, and only when they
-        // find nothing the path as written: that goes under them. Not in the
-        // document, the self-reference is gone, never a variable.
+        // find nothing the path as written: that goes under them, and after
+        // it the variable, in the document or not.
         .{ .inner = "a = ${?FOO}\na = ${a}", .root = "a = 7", .want = "common {\n  a = ${a}\n  a = ${?FOO}\n}\na = 7\n" },
         .{ .inner = "a = ${?nope}\na = ${?a}", .root = "a = ${?FOO}", .want = "common {\n  a = ${?a}\n  a = ${?nope}\n}\na = ${?FOO}\n" },
-        .{ .inner = "path = ${?EXTRA}\npath = ${path}", .root = "", .want = "common {\n  path = ${?EXTRA}\n  path = ${common.path}\n}\n" },
-        .{ .inner = "J = ${?E}\nJ = ${?J}", .root = "", .want = "common {\n  J = ${?E}\n  J = ${?common.J}\n}\n" },
+        .{ .inner = "path = ${?EXTRA}\npath = ${path}", .root = "", .want = "common {\n  path = ${path}\n  path = ${?EXTRA}\n}\n" },
+        .{ .inner = "J = ${?E}\nJ = ${?J}", .root = "", .want = "common {\n  J = ${?J}\n  J = ${?E}\n}\n" },
         // The root's `a` reads `common.a` back: the fallback under the
         // layers is not followed while compacting, so no cycle.
         .{ .inner = "a = ${?FOO}\na = ${a}", .root = "a = ${?common.a}", .want = "common {\n  a = ${a}\n  a = ${?FOO}\n}\na = ${?common.a}\n" },
@@ -895,21 +909,28 @@ test "stringify.a loaded scalar keeps how it was written" {
 // Whitespace at either end would be trimmed, a word that starts like a number
 // has to be one, and a `+` belongs only to an exponent. Both oracles read every
 // output as the text it came from but `tea 1e+5`, which pyhocon reads as
-// `tea 100000.0`; they would take `-a` and `01` bare too, which the spec does not.
+// `tea 100000.0`. `01` reads back as text here but as 1 on both, so it goes out
+// quoted, and so does `-.5`, text here but -0.5 on both. `1e+5.x` is text
+// here since 2026-10-25, and both reject it bare, so it goes out quoted.
 test "stringify.unquoted text built by hand reads back" {
     const rows = [_]struct { []const u8, []const u8 }{
         .{ "the wombat sleeps", "the wombat sleeps" },
         .{ "%x", "%x" },
         .{ "1e+5", "1e+5" },
+        .{ "1e+5.x", "\"1e+5.x\"" },
+        .{ "1e+5x", "1e+5x" },
         .{ "tea 1e+5", "tea 1e+5" },
         .{ "1e+5 e+5", "\"1e+5 e+5\"" },
         .{ "5EB", "5EB" },
         .{ " the wombat sleeps ", "\" the wombat sleeps \"" },
         .{ "tea\u{a0}", "\"tea\u{a0}\"" },
         .{ " ", "\" \"" },
-        .{ "-a", "\"-a\"" },
-        .{ "tea -a", "\"tea -a\"" },
+        .{ "-a", "-a" },
+        .{ "tea -a", "tea -a" },
+        .{ "-.5", "\"-.5\"" },
         .{ "01", "\"01\"" },
+        .{ "127.0.0.1", "\"127.0.0.1\"" },
+        .{ "1.2.3x", "1.2.3x" },
         .{ "a+b", "\"a+b\"" },
         .{ "a // b", "\"a // b\"" },
     };

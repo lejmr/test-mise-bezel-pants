@@ -81,12 +81,16 @@ pub fn load(gpa: Allocator, node: Node, ctx: Value.Context) values.Error!Value {
     }
 
     const name = (try unquote.unquote(gpa, node.value)).text;
+    // A URL names one resource: no extension is tried after it, also for
+    // a `file:` URL (spec L1103).
+    var exact = false;
     const target: Target = switch (kind) {
         // A URL when it starts with http:, https: or file:, or with any other scheme://
         // (refused in urlTarget); foo:bar.conf is a file name.
         .plain => blk: {
             if (urlScheme(name)) |scheme| {
                 if (isSupportedScheme(scheme) or std.mem.startsWith(u8, name[scheme.len + 1 ..], "//")) {
+                    exact = true;
                     break :blk try urlTarget(gpa, name);
                 }
             }
@@ -101,7 +105,11 @@ pub fn load(gpa: Allocator, node: Node, ctx: Value.Context) values.Error!Value {
         // `file("…")` is not relative to the including file, but to wherever the
         // process is: the path is used as written.
         .file => .{ .local = name },
-        .url => if (urlScheme(name) != null) try urlTarget(gpa, name) else return error.InvalidUrl,
+        .url => blk: {
+            if (urlScheme(name) == null) return error.InvalidUrl;
+            exact = true;
+            break :blk try urlTarget(gpa, name);
+        },
         .classpath => return error.UnsupportedInclude,
     };
 
@@ -114,7 +122,7 @@ pub fn load(gpa: Allocator, node: Node, ctx: Value.Context) values.Error!Value {
             // path.properties, path.json and path.conf is loaded, later ones on top
             // of earlier ones.
             var probes: std.ArrayList([]const u8) = .empty;
-            if (std.fs.path.extension(path).len != 0) {
+            if (exact or std.fs.path.extension(path).len != 0) {
                 try probes.append(gpa, path);
             } else {
                 for ([_][]const u8{ ".properties", ".json", ".conf" }) |extension| {
@@ -215,6 +223,8 @@ fn loadFile(gpa: Allocator, io: std.Io, path: []const u8, ctx: Value.Context) va
         .dir = std.fs.path.dirname(path) orelse "",
         .stack = try std.mem.concat(gpa, []const u8, &.{ ctx.stack, &.{id} }),
         .scope = try scopeOf(gpa, ctx),
+        .elements = ctx.elements,
+        .anchor = (try Value.wayDown(gpa, ctx, ctx.frame)).anchor,
         .files = ctx.files,
         .file = try addFile(gpa, ctx, path, source),
     };
@@ -301,6 +311,8 @@ fn loadUrl(gpa: Allocator, io: std.Io, url: []const u8, ctx: Value.Context) valu
         .http_timeout = ctx.http_timeout,
         .stack = try std.mem.concat(gpa, []const u8, &.{ ctx.stack, &.{url} }),
         .scope = try scopeOf(gpa, ctx),
+        .elements = ctx.elements,
+        .anchor = (try Value.wayDown(gpa, ctx, ctx.frame)).anchor,
         .files = ctx.files,
         .file = try addFile(gpa, ctx, url, fetched.source),
     };
@@ -328,15 +340,9 @@ fn formatOfPath(path: []const u8) Format {
 /// Where the keys of a file included from `ctx` sit in the whole document.
 /// Substitutions in it get this in front of their path (see `Value.Ref`).
 fn scopeOf(gpa: Allocator, ctx: Value.Context) values.Error![]const Key {
-    var keys: std.ArrayList(Key) = .empty;
-    var frame = ctx.frame;
-    while (frame) |f| {
-        try keys.append(gpa, f.key);
-        frame = f.parent;
-    }
-    // The frames came innermost first.
-    std.mem.reverse(Key, keys.items);
-    const scope = try std.mem.concat(gpa, Key, &.{ ctx.scope, keys.items });
+    // From the innermost list element, if there is one (`Value.wayDown`).
+    const way = try Value.wayDown(gpa, ctx, ctx.frame);
+    const scope = try std.mem.concat(gpa, Key, &.{ way.scope, way.keys });
     if (scope.len > std.math.maxInt(u8)) return error.UnsupportedInclude;
     return scope;
 }
@@ -582,6 +588,21 @@ test "include.a file URL is a path" {
     }, "{\"x\":1,\"y\":2,\"z\":3}");
 }
 
+// include-file-formats/027 · java ✓ · pyhocon ✓ · spec ✓ — a URL is the one
+// resource it names, `file:` too: no extension is tried after it, so with only
+// x.conf beside it `file:…/x` finds nothing (L1103), where `file("…/x")` and a
+// plain name are basenames.
+test "include.a file URL without an extension is exact" {
+    try expectJson(&.{
+        .{ .path = "main.conf", .text = "include url(\"file://{abs_url}/x\")\ninclude \"file:{abs_url}/x\"" },
+        .{ .path = "x.conf", .text = "x = 1" },
+    }, "{}");
+    try expectJson(&.{
+        .{ .path = "main.conf", .text = "include \"x\"" },
+        .{ .path = "x.conf", .text = "x = 1" },
+    }, "{\"x\":1}");
+}
+
 // include-syntax/011 · java ✓ for url("x.conf"), – for the others · pyhocon – ·
 // spec – (open review row) — what we do with the URL forms we cannot follow.
 // `classpath()` has no classpath to look in, and `url()` wants an http, https or
@@ -706,6 +727,41 @@ test "include.files merge like duplicate keys" {
         .{ .path = "main.conf", .text = "include \"defaults.conf\"\na : null\na { z : 3 }" },
         .{ .path = "defaults.conf", .text = "a {\n  x : 1\n  y : 2\n}" },
     }, "{\"a\":{\"z\":3}}");
+}
+
+// include-merging/017–019 · java ✓ · pyhocon ✗ (keeps x) · spec ✓ — a key set
+// to an object over a non-object lost everything it overrode, and it stays lost
+// once its file is included or its object merges with another: `a = null`,
+// `a { z = 3 }` clears the `a` above the include, and inside one file the same
+// holds a level down. Through a substitution only the value comes: `${x}` is
+// x's object, which merges with a's.
+test "include.a key cleared in its file is cleared where it is included" {
+    try expectJson(&.{
+        .{ .path = "main.conf", .text = "a { x = 1 }\ninclude \"over.conf\"" },
+        .{ .path = "over.conf", .text = "a = null\na { z = 3 }" },
+    }, "{\"a\":{\"z\":3}}");
+    try expectJson(&.{
+        .{ .path = "main.conf", .text = "a { x = 1 }\ninclude \"over.conf\"" },
+        .{ .path = "over.conf", .text = "a = 2\na.z = 3" },
+    }, "{\"a\":{\"z\":3}}");
+    try expectJson(&.{
+        .{ .path = "main.conf", .text = "a = ${r}\ninclude \"child.conf\"\nr { y = 9 }" },
+        .{ .path = "child.conf", .text = "a = bar\na { m = 1 }" },
+    }, "{\"a\":{\"m\":1},\"r\":{\"y\":9}}");
+
+    // No include: the second b's a merges onto the first one's as written.
+    try expectJson(&.{
+        .{ .path = "main.conf", .text = "b { a { x = 1 } }\nb { a = null, a { z = 3 } }" },
+    }, "{\"b\":{\"a\":{\"z\":3}}}");
+    // Still clear after another object on top of it.
+    try expectJson(&.{
+        .{ .path = "main.conf", .text = "a { x = 1 }\ninclude \"over.conf\"" },
+        .{ .path = "over.conf", .text = "a = null\na { z = 3 }\na { w = 4 }" },
+    }, "{\"a\":{\"z\":3,\"w\":4}}");
+    // A substitution gives the value, not how the key got it.
+    try expectJson(&.{
+        .{ .path = "main.conf", .text = "x { m = null, m { z = 1 } }\na { m { y = 2 } }\na = ${x}" },
+    }, "{\"x\":{\"m\":{\"z\":1}},\"a\":{\"m\":{\"y\":2,\"z\":1}}}");
 }
 
 // include-merging/002 · java ✓ · pyhocon – · spec ✓ — an included file must hold
@@ -1096,20 +1152,38 @@ fn expectWithEnv(files: []const Fixture, vars: []const [2][]const u8, want: []co
     try testing.expectEqualStrings(want, try std.json.Stringify.valueAlloc(gpa, later, .{}));
 }
 
-// java ✓ · pyhocon – · spec ✓ — `+=` on a new key refers to itself and finds
-// nothing below: that is the document's answer, and the variable named like
-// the key is never read.
+// java ⚠️ ([1]) · pyhocon – · spec ✓ — `+=` on a new key refers to itself and
+// finds nothing below, at `s.l` nor at `l`: a path not in the document (spec
+// L767), so it reads the variable `l`, text that does not join a list. It
+// was `[1]` until the suite's 009 and 010; unset, it still is.
 //
 // An optional that vanished · java ⚠️ ({"s":{}}) · pyhocon ✓ · spec ✓ — it
 // leaves no field, so neither path is present and the variable is read, as
 // for a vanished field outside an include (see Value/Resolver/env.zig, "env.a field that
 // vanished"). An earlier rule kept it the document's; that depended on the
 // order of the fields.
-test "include.env: a self-reference never reads the variable, a vanished field does" {
-    try expectWithEnv(&.{
+// include-substitution/022-024 · java ⚠️ (refuses an include in a list) ·
+// pyhocon ✗ · spec ✓ — a file included into a list element has the element as
+// its root, so its refs look there first and then at the document root, as
+// for any include (L1010): under `+=` too, and in a list two deep, where they
+// look at the inner element.
+test "include.a file included into a list element looks up its own root" {
+    const child: Fixture = .{ .path = "child.conf", .text = "x = ${y}\ny = 1" };
+    try expectJson(&.{ .{ .path = "main.conf", .text = "a = [ { include \"child.conf\" } ]" }, child }, "{\"a\":[{\"x\":1,\"y\":1}]}");
+    try expectJson(&.{ .{ .path = "main.conf", .text = "a += { include \"child.conf\" }" }, child }, "{\"a\":[{\"x\":1,\"y\":1}]}");
+    try expectJson(&.{ .{ .path = "main.conf", .text = "a = [ { include \"child.conf\" } ]\ny = 2" }, child }, "{\"a\":[{\"x\":1,\"y\":1}],\"y\":2}");
+    try expectJson(&.{ .{ .path = "main.conf", .text = "a = [ [ { k { include \"child.conf\" } } ] ]" }, child }, "{\"a\":[[{\"k\":{\"x\":1,\"y\":1}}]]}");
+    // Nothing there: the document root, as written.
+    try expectJson(&.{ .{ .path = "main.conf", .text = "y = 5\na = [ { include \"other.conf\" } ]" }, .{ .path = "other.conf", .text = "x = ${y}" } }, "{\"y\":5,\"a\":[{\"x\":5}]}");
+}
+
+test "include.env: a self-reference with nothing below reads the variable, a vanished field too" {
+    const plus: []const Fixture = &.{
         .{ .path = "main.conf", .text = "s { include \"inc.conf\" }" },
         .{ .path = "inc.conf", .text = "l += 1" },
-    }, &.{.{ "l", "the wombat is not a list" }}, "{\"s\":{\"l\":[1]}}");
+    };
+    try expectWithEnv(plus, &.{.{ "l", "the wombat is not a list" }}, "UnsupportedConcatenation");
+    try expectWithEnv(plus, &.{}, "{\"s\":{\"l\":[1]}}");
     for ([_][:0]const u8{ "x = ${?NOPE}\ny = ${?x}", "y = ${?x}\nx = ${?NOPE}" }) |inc| try expectWithEnv(&.{
         .{ .path = "main.conf", .text = "s { include \"inc.conf\" }" },
         .{ .path = "inc.conf", .text = inc },
