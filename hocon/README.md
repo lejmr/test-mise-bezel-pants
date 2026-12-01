@@ -22,21 +22,21 @@ Requires Zig **0.16.0** or newer.
 > into a Zig struct of your own through `hocon.parseFromSlice`, shaped after
 > `std.json`, or prints as JSON from the `hocon` command line tool. Not yet:
 > includes (`include` parses, but nothing splices the file in, so a file that
-> uses one is rejected), `+=`, and a substitution that refers to the previous
-> value of its own key (`a = ${a} 2`). See [Features](#features) below for what
+> uses one is rejected). See [Features](#features) below for what
 > currently works, and [Conformance](#conformance) for how far that gets.
-> No tagged release yet: install straight from the repository, as below.
+> The latest release is [`v0.1.0`](https://github.com/lejmr/zig-hocon/tree/v0.1.0).
 
 ## Installation
 
 Add the package to your `build.zig.zon`:
 
 ```sh
-zig fetch --save git+https://github.com/lejmr/zig-hocon
+zig fetch --save https://github.com/lejmr/zig-hocon/archive/refs/tags/v0.1.0.tar.gz
 ```
 
 That records the dependency in `build.zig.zon`, pinned by its content hash. For
-a particular commit, append it: `git+https://github.com/lejmr/zig-hocon#<commit>`.
+the tip of `main` fetch `git+https://github.com/lejmr/zig-hocon`, for a particular
+commit append it: `git+https://github.com/lejmr/zig-hocon#<commit>`.
 
 Then hand the module to your executable in `build.zig`:
 
@@ -64,7 +64,7 @@ const Server = struct {
 const parsed = try hocon.parseFromSlice(Server, gpa,
     \\host = example.org
     \\level = debug
-);
+, .{});
 defer parsed.deinit();
 
 const server = parsed.value; // server.port == 8080, server.tls == null
@@ -73,7 +73,7 @@ const server = parsed.value; // server.port == 8080, server.tls == null
 `parsed` owns an arena with everything the result points to, and `deinit` gives
 it back in one go — any allocator will do. Strings in the result are copies, so
 the source can be freed as soon as the call returns. When you already have an
-arena of your own, `parseFromSliceLeaky(Server, arena, source)` returns the
+arena of your own, `parseFromSliceLeaky(Server, arena, source, .{})` returns the
 plain struct and allocates straight into it.
 
 Reading the file is yours for now. Zig 0.16 hands back the 0-terminated buffer
@@ -85,35 +85,125 @@ const source = try std.Io.Dir.cwd().readFileAllocOptions(
 );
 defer gpa.free(source);
 
-const parsed = try hocon.parseFromSlice(Server, gpa, source);
+const parsed = try hocon.parseFromSlice(Server, gpa, source, .{});
 defer parsed.deinit();
 
 const server = parsed.value;
 ```
 
+When a parse fails, the error is a plain Zig error. To learn where, pass
+`Diagnostics` in the options. It keeps the error and the place: the file it is
+in — the one you gave or one it includes — with the line and column there:
+
+```zig
+var diag: hocon.Diagnostics = .{};
+defer diag.deinit(gpa);
+const parsed = hocon.parseFromFile(Server, gpa, io, "server.conf", .{ .diagnostics = &diag }) catch |err| {
+    try diag.render(stderr);
+    return err;
+};
+```
+
+which prints what the zig compiler would:
+
+```
+conf.d/limits.conf:2:16: error: Unresolved
+burst = ${max} ${unknown}
+               ^
+```
+
+`diag.location` holds the same `path`, `line` and `column` (1-based, the column
+counted in code points) and the line itself, for a message of your own. The
+path and the line are copies, since a failed parse frees the files it read;
+`deinit` with the allocator the parse was given frees them. A slice has no file
+name, so after `parseFromSlice` the path is empty and the render starts at
+`3:11:`. Errors with no place in a file — out of memory, a file that cannot be
+read, a missing field or a type mismatch in the conversion — render as
+`error: MissingField`.
+
+It is the first error the parser runs into, and the parser reads the whole
+file before it builds any value: a stray `}` on line 9 is reported before a
+bad escape in a value on line 2. Keys are checked as they are read, so a bad
+escape in a key on line 2 comes first.
+
 For the tree itself rather than a struct, ask for `hocon.Value`, the way
 `std.json.Value` works; `std.json.Stringify` prints it:
 
 ```zig
-const parsed = try hocon.parseFromSlice(hocon.Value, gpa, source);
+const parsed = try hocon.parseFromSlice(hocon.Value, gpa, source, .{});
 defer parsed.deinit();
 try std.json.Stringify.value(parsed.value, .{}, writer);
 ```
 
+The other way round, `hocon.stringify` writes a value as HOCON, shaped after
+`std.json.Stringify` — a program can write its defaults once and let every
+environment `include` them:
+
+```zig
+try hocon.stringify(Server{ .host = "example.org" }, .{}, writer);
+```
+
+```
+host = example.org
+port = 8080
+level = info
+```
+
+Nested blocks, two spaces, keys in field order, quotes only where a string
+would not read back the same; a `null` optional is left out unless its default
+is something else. `stringifyAlloc(gpa, value, .{})` returns the text instead.
+A `hocon.Value` is written the way it was loaded, so one that was never
+resolved keeps its `${…}`, concatenations and repeated keys.
+
+A path given as text — a name to look up, a command-line argument — becomes
+its keys through `hocon.parsePath`, by the same rules as a key in a file and the
+inside of a `${…}`: a quoted dot is a character, `""` is an empty key, and an
+unquoted empty element is an error at its dot:
+
+```zig
+const keys = try hocon.parsePath(arena, "server.\"tls.cert\".path", &diag);
+// keys[0].value == "server", keys[1].value == "tls.cert", keys[2].value == "path"
+```
+
+The keys point into memory the call allocates, so pass an arena; `diag` may be
+`null`, and is filled in like a parse of a slice, the path being the source.
+
 ### Command line
 
-`zig build` also installs `hocon`, which prints a file as compact JSON:
+`zig build` also installs `hocon`, which prints a file resolved, as HOCON —
+includes, substitutions and `+=` worked out into one file — or with `--json` as
+compact JSON:
 
 ```sh
 $ zig build
 $ zig-out/bin/hocon server.conf
+server {
+  host = example.org
+  port = 8080
+  tags = [a, "b c"]
+  tls = on
+}
+$ zig-out/bin/hocon --json server.conf
 {"server":{"host":"example.org","port":8080,"tags":["a","b c"],"tls":"on"}}
 ```
 
-Unquoted `true`, `false`, `null` and numbers keep their JSON type, a number is
+In JSON, unquoted `true`, `false`, `null` and numbers keep their JSON type, a number is
 printed as written (`1e5` stays `1e5`), and anything quoted is a string. A file
-that does not parse, or holds a substitution that does not resolve, exits 1 with
-the reason on stderr. `zig build run -- server.conf` does the same without the install step.
+that does not parse, or holds a substitution that does not resolve, exits 1 and
+points at the spot on stderr, as above. `zig build run -- server.conf` does the same without the install step.
+
+A path that is not in the file reads the variable of the same name from the
+process environment; `--env=none` reads none. `--env=keep` compacts a config
+before it ships: includes, overrides and `+=` are worked out, and what waits
+for the environment stays as written, to be resolved on the server:
+
+```sh
+$ zig-out/bin/hocon --env=keep server.conf
+host = localhost
+host = ${?WOMBAT_HOST}
+port = 8080
+port = ${?WOMBAT_PORT}
+```
 
 ## Features
 
@@ -152,7 +242,15 @@ Not spec sections of their own, but needed to get there, and already done:
       — a text part like any other, on the key side and as an include path too;
       the `"""` stay in the tree because escapes are literal inside them, which
       is what tells `"""a\nb"""` from `"a\nb"`
-- [ ] [Includes](https://github.com/lightbend/config/blob/main/HOCON.md#includes) (file, url, classpath, required)
+- [x] [Includes](https://github.com/lightbend/config/blob/main/HOCON.md#includes) (file, url, classpath, required)
+      — files, `file()`, `required()` and http(s) URLs, as `.conf`, strict `.json`
+      or `.properties`; a basename loads all three. Not supported: `classpath()`
+      and URL schemes other than http, https and file (an error). Merge stacks
+      across an include (`a = {…}` then `a = ${q}` in the included file) wait
+      for #7. Read through
+      `parseFromFile`; `parseFromSlice` has no files and refuses an include. An
+      http(s) fetch that takes longer than `ParseOptions.http_timeout` (30 s, each
+      fetch on its own) is `error.IncludeTimeout`, also when it is not `required`.
 
 - [x] [Path expressions](https://github.com/lightbend/config/blob/main/HOCON.md#path-expressions)
       — a substitution path is split into elements when its reference is built,
@@ -161,18 +259,16 @@ Not spec sections of their own, but needed to get there, and already done:
       outside quotes is the only thing that ends an element, and the end of a
       part means nothing at all. So `${x."y.z"}` is two elements and finds the
       key `x { "y.z" = 1 }`, `${a"b"}` is the single element `ab`, and
-      `${a."".b}` keeps its empty middle, which java accepts. Still to do:
-      rejecting `.a`, `a.` and `a..b` as `BadPath`, and lending the same
-      splitter to the key side
+      `${a."".b}` keeps its empty middle, which java accepts. Keys, `${…}` and
+      `hocon.parsePath` share one splitter (`Key.split`), so `.a`, `a.` and
+      `a..b` are `MalformedKey` (java's `BadPath`) at the same dot in all three
 - [x] [Paths as keys](https://github.com/lightbend/config/blob/main/HOCON.md#paths-as-keys)
       — an unquoted dotted key nests: `a.b.c = 1` builds the same tree as
       `a { b { c = 1 } }`, `a.b {c = 1}` joins the two ways of writing it, and a
       number splits like any other unquoted string, so `1.5 = x` is `1 { 5 = x }`.
-      A malformed path (`.a`, `a.`, `a..b`) is rejected, though as the parser's
-      `UnexpectedToken` rather than the `BadPath` java names. Known gap: a key
-      written in several parts is left alone, so `"a"."b" = 1` and `a."b.c" = 1`
-      stay flat where java nests them. The splitter that path expressions use
-      answers exactly this and only wants wiring up here
+      A malformed path (`.a`, `a.`, `a..b`) is `MalformedKey`, java's `BadPath`.
+      A key written in parts splits the same way, so `"a"."b" = 1` nests and
+      `a."b.c" = 1` keeps `b.c` as one key
 
 - [x] [Duplicate keys and object merging](https://github.com/lightbend/config/blob/main/HOCON.md#duplicate-keys-and-object-merging)
       — a key written twice is one member, whether the two spellings meet inside
@@ -209,15 +305,21 @@ Not spec sections of their own, but needed to get there, and already done:
       them. `${?x}` with nothing behind it removes the member or the list
       element; inside a concatenation it is empty, so `${?nope}42` is the
       string `"42"`, as the spec says and where both oracles give the number
-      `42`. A reference that needs itself is `SubstitutionCycle`. Still to do: a
-      reference to the previous value of its own key (`a = ${a} 2`, and `+=`
-      with it) fails as a cycle today, and there is no fallback to environment
-      variables yet
+      `42`. A key written again over a reference keeps both on a merge stack,
+      resolved from the top: a reference to the key's own previous value sees
+      the layers below it (`path = ${path} ":/opt"`, also through a path,
+      `${a.b}`), with nothing below it is undefined rather than a cycle, an
+      undefined `${?x}` on top leaves what was below, and `null` stops a merge
+      only at its own key. A value hidden by one it cannot merge with is never
+      evaluated. A reference that needs itself any other way is
+      `SubstitutionCycle`.
 
 - [ ] [Conversion of numerically-indexed objects to arrays](https://github.com/lightbend/config/blob/main/HOCON.md#conversion-of-numerically-indexed-objects-to-arrays)
-- [ ] [The `+=` field separator](https://github.com/lightbend/config/blob/main/HOCON.md#the--field-separator)
-      — self-referential array append, which the spec defines as sugar for
-      `a = ${?a} [b]`; `+` is rejected by the tokenizer today
+- [x] [The `+=` field separator](https://github.com/lightbend/config/blob/main/HOCON.md#the--field-separator)
+      — `a += b` is `a = ${?a} [b]` with the field's whole path in the ref, so
+      it starts a list or appends to the one below it, also under a dotted key,
+      inside an object, and from a file that was included. `+` apart from `=`
+      is an error
 
 <details>
 <summary><b>Order of work</b> — why the stages above fall this way</summary>
@@ -273,7 +375,8 @@ these are what makes the format pleasant, so they are on the roadmap.
 - [x] [Automatic type conversions](https://github.com/lightbend/config/blob/main/HOCON.md#automatic-type-conversions)
       — into a Zig type rather than through typed getters: integers, floats,
       `bool` (`true`/`yes`/`on`, `false`/`no`/`off`, lowercase only), strings,
-      slices, structs, optionals, enums and field defaults. A number reads as a
+      slices, fixed arrays, structs, tagged unions (`{ tag = … }`), optionals,
+      enums and field defaults. A number reads as a
       string exactly as written (`1.50` stays `"1.50"`), unquoted `null` fits
       only an optional, and objects and arrays never become strings. One
       deliberate difference from typesafe/config: `1.5` into an integer is an
@@ -283,7 +386,18 @@ these are what makes the format pleasant, so they are on the roadmap.
 - [ ] [Period format](https://github.com/lightbend/config/blob/main/HOCON.md#period-format) (`3d`, `2 weeks`, ...)
 - [ ] [Size in bytes format](https://github.com/lightbend/config/blob/main/HOCON.md#size-in-bytes-format) (`512K`, `1G`, ...)
 - [ ] [Config object merging and file merging](https://github.com/lightbend/config/blob/main/HOCON.md#config-object-merging-and-file-merging) (`with_fallback`-style)
-- [ ] [Substitution fallback to environment variables](https://github.com/lightbend/config/blob/main/HOCON.md#substitution-fallback-to-environment-variables)
+- [x] [Substitution fallback to environment variables](https://github.com/lightbend/config/blob/main/HOCON.md#substitution-fallback-to-environment-variables)
+      — a path that is not in the document at all reads the variable of the
+      same name (`${a.b}` reads `a.b`), always a string; `null` in the file
+      blocks it, and a self-reference (`+=` too) never reads it. An optional
+      that found nothing makes no field, so a path to it reads the variable.
+      `${X[]}` collects `X_0`, `X_1`, … into a list. The variables come from
+      `ParseOptions.env` (`.{ .map = init.environ_map }`): by default there are
+      none, the library never reads the process. The CLI passes its own.
+      `.keep` resolves everything else and leaves what waits for the
+      environment in the tree; `hocon.stringify` writes it out as HOCON, a
+      default under a variable as the key written twice, to be resolved
+      where it runs. JSON cannot hold it.
 
 Deliberately out of scope: Java properties mapping, conventional JVM config file
 names, and override by system properties — all of them describe JVM conventions
@@ -341,11 +455,13 @@ rather than the format.
       which is what turns `a = ${b}`, `b = ${a}` into an error instead of a
       loop, and an index of each object's members, built on the first lookup
       into it.
-- [ ] Evaluation, includes — splicing the referenced file in; `include` parses
-      and nothing more.
+- [x] Evaluation, includes — the referenced file is parsed and spliced in
+      where the `include` stands, before substitutions resolve.
 - [x] Public API, first cut — `hocon.parseFromSlice` returning `Parsed(T)` and
       its `parseFromSliceLeaky` twin, named and shaped after `std.json`, with
-      `hocon.Value` as a target for the tree itself.
+      `hocon.Value` as a target for the tree itself, and `parseFromFile` /
+      `parseFromFileLeaky`, which read includes through an `std.Io` and take a
+      `ParseOptions` (`http_timeout`, 30 s by default).
 - [x] JSON rendering — `Value.jsonStringify`, which `std.json.Stringify` finds
       on its own, so there is no serializer here to maintain. A scalar is text
       until this point; quotes decide string, and otherwise JSON's own number
@@ -354,12 +470,25 @@ rather than the format.
       does not resolve fails there rather than in the printer, since Stringify
       has no way to report an error of its own.
       This is the bridge the project is ultimately for.
-- [x] Command line — `hocon <file.conf>` prints JSON, exits 1 on rejection;
-      the same contract as a conformance adapter, so it is what the suite
+- [x] HOCON rendering — `hocon.stringify`, after `std.json.Stringify`: any
+      Zig value a config is made of, or a `Value`, resolved or not. A string is
+      bare only when it is a plain ASCII word that reads back as the same
+      string, otherwise a JSON string, always on one line (`\n`, never `"""`),
+      and bytes that are not UTF-8 are a list of numbers, as std.json has them;
+      a float is the shortest digits that read back the same, with an exponent
+      outside 1e-6…1e21, and `nan`/`inf` as strings. One known loss: a `${…}`
+      from a file included inside a block also falls back to the path without
+      that block, a key or a variable, which one `${…}` cannot say. Written
+      out, that fallback is gone whenever the key inside the block ends up
+      absent, as with `--env=keep` and an optional there that finds nothing.
+- [x] Command line — `hocon <file.conf>` prints the resolved file as HOCON,
+      `hocon --json <file.conf>` as JSON; exits 1 on rejection, and substitutions
+      fall back to its environment (`--env=none` to not, `--env=keep` to leave
+      them for later). With `--json` it is the same contract as a
+      conformance adapter, so it is what the suite
       measures (`conformance/adapters/zig-hocon.sh`).
-- [ ] Public API, the rest — `ParseOptions` (`ignore_unknown_fields`; unknown
-      keys are ignored for now), `parseFromValue`, and `parseFromFile` taking an
-      `std.Io` and a directory, which `include` will need anyway.
+- [ ] Public API, the rest — the other `ParseOptions` fields (`ignore_unknown_fields`;
+      unknown keys are ignored for now), and `parseFromValue`.
 
 ## Reference oracles
 
@@ -391,7 +520,7 @@ wins and the row says so. Where it stands today:
 | Java <sub>typesafe/config 1.4.9</sub> | 90% (399/445) | 99% (442/445) | 96% (428/445) |
 | Java main <sub>typesafe/config main@275f872, unreleased</sub> | 93% (412/445) | 96% (428/445) | 99% (442/445) |
 | pyhocon <sub>pyhocon 0.3.63</sub> | 70% (312/445) | 66% (295/445) | 68% (304/445) |
-| zig-hocon <sub>zig-hocon code@9476c61</sub> | 69% (307/445) | 70% (310/445) | 70% (313/445) |
+| zig-hocon <sub>zig-hocon code@23d4265</sub> | 98% (437/445) | 89% (394/445) | 91% (407/445) |
 
 <!-- conformance:end -->
 

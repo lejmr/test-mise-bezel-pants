@@ -4,6 +4,8 @@ const Allocator = std.mem.Allocator;
 const Value = @import("Value.zig").Value;
 const Ast = @import("Ast.zig");
 const Tokenizer = @import("Tokenizer.zig").Tokenizer;
+const Include = @import("Include.zig");
+const Diagnostics = @import("Diagnostics.zig");
 
 pub const Config = struct {
     object: Value,
@@ -26,28 +28,140 @@ pub const Config = struct {
         };
     }
 
+    /// What a parse can be told.
+    pub const ParseOptions = struct {
+        /// Filled in with the error, and where it is, when the parse fails. Its
+        /// copies are made with the allocator the parse is given; `deinit` it
+        /// with that one.
+        diagnostics: ?*Diagnostics = null,
+        /// One fetch of an `http(s)` include, from connect to the last byte; longer is
+        /// `error.IncludeTimeout`.
+        http_timeout: std.Io.Duration = Include.default_http_timeout,
+        /// Where a substitution whose path is not in the document looks next.
+        /// The library never reads the process environment on its own: pass
+        /// `.{ .map = init.environ_map }` for that, the way `std.process.run`
+        /// takes its `environ_map`.
+        env: Value.Env = .none,
+    };
+
     /// Like `parseFromSliceLeaky`, but any allocator will do: everything lands in
     /// an arena owned by the result, and `deinit` on the result frees it.
-    pub fn parseFromSlice(comptime T: type, gpa: Allocator, source: [:0]const u8) !Parsed(T) {
-        const arena = try gpa.create(std.heap.ArenaAllocator);
+    pub fn parseFromSlice(comptime T: type, gpa: Allocator, source: [:0]const u8, options: ParseOptions) !Parsed(T) {
+        const arena = gpa.create(std.heap.ArenaAllocator) catch |err| {
+            noPlace(options, err);
+            return err;
+        };
         errdefer gpa.destroy(arena);
         arena.* = std.heap.ArenaAllocator.init(gpa);
         // Runs before the destroy above: `errdefer`s unwind in reverse order.
         errdefer arena.deinit();
 
-        return .{
-            .arena = arena,
-            .value = try parseFromSliceLeaky(T, arena.allocator(), source),
+        // The arena goes when the parse fails, the diagnostics stay: theirs is `gpa`.
+        return .{ .arena = arena, .value = try parseSource(T, arena.allocator(), gpa, "", source, .{}, options) };
+    }
+
+    pub fn parseFromSliceLeaky(comptime T: type, allocator: Allocator, file_content: [:0]const u8, options: ParseOptions) !T {
+        // No file behind the text, so an `include` in it is an error.
+        return parseSource(T, allocator, allocator, "", file_content, .{}, options);
+    }
+
+    /// Reads the file at `path` and every file it includes through `io`, and
+    /// parses them as one document. Includes resolve relative to the file that
+    /// has the `include`; `file("…")` ones relative to the working directory.
+    /// Everything lands in an arena owned by the result, as in `parseFromSlice`.
+    pub fn parseFromFile(comptime T: type, gpa: Allocator, io: std.Io, path: []const u8, options: ParseOptions) !Parsed(T) {
+        const arena = gpa.create(std.heap.ArenaAllocator) catch |err| {
+            noPlace(options, err);
+            return err;
+        };
+        errdefer gpa.destroy(arena);
+        arena.* = std.heap.ArenaAllocator.init(gpa);
+        errdefer arena.deinit();
+
+        return .{ .arena = arena, .value = try readSource(T, arena.allocator(), gpa, io, path, options) };
+    }
+
+    pub fn parseFromFileLeaky(comptime T: type, allocator: Allocator, io: std.Io, path: []const u8, options: ParseOptions) !T {
+        return readSource(T, allocator, allocator, io, path, options);
+    }
+
+    /// The file at `path`, parsed. `keep` is what the diagnostics copy with.
+    fn readSource(comptime T: type, allocator: Allocator, keep: Allocator, io: std.Io, path: []const u8, options: ParseOptions) !T {
+        // The text stays in the arena: the values point into it.
+        const source = std.Io.Dir.cwd().readFileAllocOptions(io, path, allocator, .limited(Include.max_file_size), .of(u8), 0) catch |err| {
+            noPlace(options, err);
+            return err;
+        };
+        const full_path = std.fs.path.resolve(allocator, &.{path}) catch |err| {
+            noPlace(options, err);
+            return err;
+        };
+        return parseSource(T, allocator, keep, path, source, .{
+            .io = io,
+            .http_timeout = options.http_timeout,
+            .dir = std.fs.path.dirname(path) orelse "",
+            .stack = &.{full_path},
+        }, options);
+    }
+
+    /// An error with nothing to point into: the file was never read, or the tree
+    /// it failed on has no positions.
+    fn noPlace(options: ParseOptions, err: anyerror) void {
+        if (options.diagnostics) |diag| diag.* = .{ .err = err };
+    }
+
+    /// `keep` is what the diagnostics copy the path and the line with: the files
+    /// go with a failed parse.
+    fn parseSource(comptime T: type, allocator: Allocator, keep: Allocator, path: []const u8, source: [:0]const u8, ctx: Value.Context, options: ParseOptions) !T {
+        // A Diagnostics reused from an earlier parse must not keep its error.
+        if (options.diagnostics) |diag| diag.* = .{};
+        // A file is never bigger than this, so a slice is not either: every
+        // offset then fits the u32 in `Ref`.
+        if (source.len >= Include.max_file_size) {
+            noPlace(options, error.StreamTooLong);
+            return error.StreamTooLong;
+        }
+
+        var files: Value.Files = .{};
+        const obj = load(allocator, path, source, ctx, options.env, &files) catch |err| {
+            if (options.diagnostics) |diag| {
+                diag.* = .{ .err = err, .location = if (err == error.OutOfMemory) null else locate(keep, files) };
+            }
+            return err;
+        };
+        // `.keep` leaves what waits for the environment in the tree on purpose.
+        if (T == Value and options.env == .keep) return obj;
+        return parseFromValue(T, allocator, obj) catch |err| {
+            // The tree has no positions, so a conversion error has none either.
+            noPlace(options, err);
+            return err;
         };
     }
 
-    pub fn parseFromSliceLeaky(comptime T: type, allocator: Allocator, file_content: [:0]const u8) !T {
+    /// Where the failed parse points, with its own copy of the path and the line:
+    /// the files themselves go with the parse.
+    fn locate(gpa: Allocator, files: Value.Files) ?Diagnostics.Location {
+        const at = files.failed orelse return null;
+        const file = files.list.items[at.file];
+        return Diagnostics.locate(file.path, file.source, at.offset).dupe(gpa) catch null;
+    }
+
+    /// Source to a resolved tree. `files` gets this file and every file it
+    /// includes, and on failure the place the error is at, if it has one.
+    fn load(gpa: Allocator, path: []const u8, source: [:0]const u8, ctx: Value.Context, env: Value.Env, files: *Value.Files) Value.ResolveError!Value {
+        try files.list.append(gpa, .{ .path = path, .source = source });
+        var main = ctx;
+        main.files = files;
+
         // `parse` is a method, so the parser has to exist first.
-        var parser = Ast.Parser{ .gpa = allocator, .t = .{ .t = Tokenizer.init(file_content) } };
-        const ast = try parser.parse();
-        var obj = try Value.fromNode(allocator, ast);
-        try obj.resolve(allocator);
-        return parseFromValue(T, allocator, obj);
+        var parser = Ast.Parser{ .gpa = gpa, .t = .{ .t = Tokenizer.init(source) } };
+        const ast = parser.parse() catch |err| {
+            files.fail(0, parser.err_offset);
+            return err;
+        };
+        var obj = try Value.fromNode(gpa, ast, main);
+        try obj.resolve(gpa, env, &files.failed);
+        return obj;
     }
 
     pub const ConvertError = error{ TypeMismatch, MissingField, Unresolved, UnsupportedType, OutOfMemory } ||
@@ -61,7 +175,7 @@ pub const Config = struct {
         // hands back its own — finished, so anything can print it.
         if (T == Value) return if (value.isResolved()) value else error.Unresolved;
         // Not resolved yet: refuse loudly instead of guessing.
-        if (value == .ref or value == .pending) return error.Unresolved;
+        if (value == .ref or value == .pending or value == .stack) return error.Unresolved;
         switch (@typeInfo(T)) {
             .int => {
                 if (value != .scalar) return error.TypeMismatch;
@@ -84,10 +198,18 @@ pub const Config = struct {
                 return std.fmt.parseFloat(T, value.scalar.value);
             },
             .pointer => |info| {
+                // `*T` is a `T` of its own, as std.json reads one.
+                if (info.size == .one) {
+                    const one = try allocator.create(info.child);
+                    one.* = try parseFromValue(info.child, allocator, value);
+                    return one;
+                }
+                if (info.size != .slice) @compileError("hocon: unsupported target type " ++ @typeName(T));
                 switch (value) {
                     .scalar => {
                         if (info.child != u8) return error.TypeMismatch;
                         if (std.mem.eql(u8, value.scalar.value, "null") and !value.scalar.quoted) return error.TypeMismatch;
+                        if (info.sentinel() != null) return try allocator.dupeZ(u8, value.scalar.value);
                         return try allocator.dupe(u8, value.scalar.value);
                     },
                     .array => {
@@ -97,6 +219,7 @@ pub const Config = struct {
                             const val = try parseFromValue(info.child, allocator, item);
                             try a.append(allocator, val);
                         }
+                        if (info.sentinel()) |end| return try a.toOwnedSliceSentinel(allocator, end);
                         return try a.toOwnedSlice(allocator);
                     },
                     else => return error.TypeMismatch,
@@ -129,13 +252,47 @@ pub const Config = struct {
                 }
                 return result;
             },
-            .@"enum" => {
+            // A name, or for a non-exhaustive enum also a number, as std.json reads it.
+            .@"enum" => |info| {
                 if (value != .scalar) return error.TypeMismatch;
-                return std.meta.stringToEnum(T, value.scalar.value) orelse error.TypeMismatch;
+                if (std.meta.stringToEnum(T, value.scalar.value)) |tag| return tag;
+                if (info.is_exhaustive or value.scalar.quoted) return error.TypeMismatch;
+                return @enumFromInt(try std.fmt.parseInt(info.tag_type, value.scalar.value, 10));
             },
             .optional => |info| {
                 if (value == .scalar and !value.scalar.quoted and std.mem.eql(u8, value.scalar.value, "null")) return null;
                 return try parseFromValue(info.child, allocator, value);
+            },
+            // A list of exactly that many, or for `[N]u8` a string of N bytes,
+            // as `stringify` writes them.
+            .array => |info| {
+                var result: T = undefined;
+                // `undefined` leaves out the sentinel too.
+                if (info.sentinel()) |end| result[info.len] = end;
+                if (info.child == u8 and value == .scalar) {
+                    if (std.mem.eql(u8, value.scalar.value, "null") and !value.scalar.quoted) return error.TypeMismatch;
+                    if (value.scalar.value.len != info.len) return error.TypeMismatch;
+                    @memcpy(&result, value.scalar.value);
+                    return result;
+                }
+                if (value != .array or value.array.len != info.len) return error.TypeMismatch;
+                for (&result, value.array) |*item, v| item.* = try parseFromValue(info.child, allocator, v);
+                return result;
+            },
+            // `{ tag = payload }`, one member, the way std.json writes a tagged
+            // union; a `void` payload is `{}`.
+            .@"union" => |info| {
+                if (info.tag_type == null) @compileError("hocon: unsupported untagged union " ++ @typeName(T));
+                if (value != .object or value.object.len != 1) return error.TypeMismatch;
+                const member = value.object[0];
+                inline for (info.fields) |field| {
+                    if (std.mem.eql(u8, member.key.value, field.name)) {
+                        if (field.type != void) return @unionInit(T, field.name, try parseFromValue(field.type, allocator, member.value));
+                        if (member.value != .object or member.value.object.len != 0) return error.TypeMismatch;
+                        return @unionInit(T, field.name, {});
+                    }
+                }
+                return error.TypeMismatch;
             },
             // A compile error, not a runtime one: asking for `f64` fails the build
             // and points at the type, until a branch for it exists.
@@ -151,7 +308,7 @@ test "basic deserialization" {
     defer arena.deinit();
     const gpa = arena.allocator();
 
-    const config = try Config.parseFromSliceLeaky(target_s1, gpa, "{a=5, b: 6}");
+    const config = try Config.parseFromSliceLeaky(target_s1, gpa, "{a=5, b: 6}", .{});
     try testing.expectEqual(5, config.a);
 }
 
@@ -169,14 +326,14 @@ test "basic deserialization" {
 fn expectConverts(comptime T: type, src: [:0]const u8, expected: T) !void {
     var arena = std.heap.ArenaAllocator.init(testing.allocator);
     defer arena.deinit();
-    const got = try Config.parseFromSliceLeaky(T, arena.allocator(), src);
+    const got = try Config.parseFromSliceLeaky(T, arena.allocator(), src, .{});
     try testing.expectEqualDeep(expected, got);
 }
 
 fn expectConvertError(comptime T: type, src: [:0]const u8, expected: anyerror) !void {
     var arena = std.heap.ArenaAllocator.init(testing.allocator);
     defer arena.deinit();
-    try testing.expectError(expected, Config.parseFromSliceLeaky(T, arena.allocator(), src));
+    try testing.expectError(expected, Config.parseFromSliceLeaky(T, arena.allocator(), src, .{}));
 }
 
 // automatic-type-conversions L1238 · java ✓ · pyhocon ✓ · spec ✓ — a number is text until something asks for
@@ -188,12 +345,13 @@ test "convert.int" {
     try expectConvertError(struct { a: usize }, "a = abc", error.InvalidCharacter);
 }
 
-// automatic-type-conversions L1238 · java ✓ · pyhocon ✓ · spec ✓ — text that only starts like a number is not
-// one. FINDINGS.md (unquoted-strings) has java *parsing* `-foo` and `1.2.3` as
-// strings against the spec; asked for a number, all three agree it is an error.
+// unquoted-strings.12-13 · java ⚠️ · pyhocon ⚠️ · spec ✓ — text that only starts
+// like a number never gets as far as converting: the spec makes it a parse
+// error. Both oracles parse `-foo` and `1.2.3` as strings and fail only when
+// asked for a number (FINDINGS.md, unquoted-strings).
 test "convert.int refuses a string that merely starts like a number" {
-    try expectConvertError(struct { a: usize }, "a = 1.2.3", error.InvalidCharacter);
-    try expectConvertError(struct { a: i64 }, "a = -foo", error.InvalidCharacter);
+    try expectConvertError(struct { a: usize }, "a = 1.2.3", error.BadNumber);
+    try expectConvertError(struct { a: i64 }, "a = -foo", error.HyphenIsNotAJsonNumber);
 }
 
 // automatic-type-conversions L1238 · java ⚠️ · pyhocon ⚠️ · spec – — both truncate 1.5 to 1 without a word.
@@ -333,7 +491,7 @@ test "convert.string outlives the source buffer" {
         \\b = "and then the teacher"
         \\c = """and now it looks innocent"""
     );
-    const got = try Config.parseFromSliceLeaky(T, arena.allocator(), source);
+    const got = try Config.parseFromSliceLeaky(T, arena.allocator(), source, .{});
     @memset(source, 'x');
     testing.allocator.free(source);
 
@@ -404,9 +562,56 @@ test "convert.default field value" {
 }
 
 // java ✓ · pyhocon – · spec – — getEnum matches the constant name exactly, case
-// included. pyhocon has no enums.
+// included. pyhocon has no enums. Zig only: a non-exhaustive enum also takes
+// the unquoted number of a value with no name, as std.json reads it.
 test "convert.enum" {
     const Level = enum { debug, info };
     try expectConverts(struct { level: Level }, "level = debug", .{ .level = .debug });
     try expectConvertError(struct { level: Level }, "level = DEBUG", error.TypeMismatch);
+
+    const Mood = enum(u8) { calm, _ };
+    try expectConverts(struct { mood: Mood }, "mood = 200", .{ .mood = @enumFromInt(200) });
+    try expectConverts(struct { mood: Mood }, "mood = calm", .{ .mood = .calm });
+    try expectConvertError(struct { mood: Mood }, "mood = \"200\"", error.TypeMismatch);
+    try expectConvertError(struct { level: Level }, "level = 0", error.TypeMismatch);
+}
+
+// Zig only, as std.json reads them — java and pyhocon have neither type. A
+// fixed array takes a list of exactly its length, `[N]u8` a string of N bytes.
+test "convert.array" {
+    try expectConverts(struct { a: [3]u8 }, "a = [1, 2, 3]", .{ .a = .{ 1, 2, 3 } });
+    try expectConverts(struct { a: [2][]const u8 }, "a = [tea, cake]", .{ .a = .{ "tea", "cake" } });
+    try expectConverts(struct { a: [6]u8 }, "a = wombat", .{ .a = "wombat".* });
+    try expectConvertError(struct { a: [3]u8 }, "a = [1, 2]", error.TypeMismatch);
+    try expectConvertError(struct { a: [2]u8 }, "a = wombat", error.TypeMismatch);
+    // A sentinel comes after the last one, in an array and in a slice.
+    try expectConverts(struct { a: [6:0]u8 }, "a = wombat", .{ .a = "wombat".* });
+    try expectConverts(struct { a: [2:0]u16 }, "a = [1, 2]", .{ .a = .{ 1, 2 } });
+    try expectConverts(struct { a: [:0]const u8 }, "a = wombat", .{ .a = "wombat" });
+    try expectConverts(struct { a: [:0]const u16 }, "a = [1, 2]", .{ .a = &.{ 1, 2 } });
+    // null is no text, as for `[]const u8`; quoted it is.
+    try expectConvertError(struct { a: [4]u8 }, "a = null", error.TypeMismatch);
+    try expectConverts(struct { a: [4]u8 }, "a = \"null\"", .{ .a = "null".* });
+    try expectConvertError(struct { a: [2]u16 }, "a = { b = 1 }", error.TypeMismatch);
+}
+
+// Zig only, as std.json reads it — a pointer to one value is that value,
+// allocated, which is how a type refers to itself.
+test "convert.pointer" {
+    const Turtle = struct { name: []const u8, below: ?*const @This() = null };
+    try expectConverts(Turtle, "name = top, below { name = bottom }", .{ .name = "top", .below = &.{ .name = "bottom" } });
+    try expectConverts(struct { a: *const u8 }, "a = 7", .{ .a = &7 });
+}
+
+// Zig only, as std.json reads it — `{ tag = payload }` with exactly one member;
+// a `void` payload is an empty object.
+test "convert.tagged union" {
+    const Storage = union(enum) { memory, disk: struct { path: []const u8 } };
+    const T = struct { storage: Storage };
+    try expectConverts(T, "storage { memory {} }", .{ .storage = .memory });
+    try expectConverts(T, "storage.disk.path = /tmp/wombat", .{ .storage = .{ .disk = .{ .path = "/tmp/wombat" } } });
+    try expectConvertError(T, "storage { tape {} }", error.TypeMismatch);
+    try expectConvertError(T, "storage { memory {}, disk { path = x } }", error.TypeMismatch);
+    try expectConvertError(T, "storage { memory = 1 }", error.TypeMismatch);
+    try expectConvertError(T, "storage = memory", error.TypeMismatch);
 }
