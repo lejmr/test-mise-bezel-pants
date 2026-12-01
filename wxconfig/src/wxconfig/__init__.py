@@ -1,4 +1,5 @@
 from .settings import (
+    AdminSettings,
     ConfigError,
     DatabaseSettings,
     HttpSettings,
@@ -11,6 +12,7 @@ from .settings import (
 )
 
 __all__ = [
+    "AdminSettings",
     "ConfigError",
     "DatabaseSettings",
     "HttpSettings",
