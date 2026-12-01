@@ -69,3 +69,7 @@ checks = ["format", "typecheck", "test"]
 [members.web-user]
 kind = "web"
 deps = ["web-ui", "web-client"]
+
+[members.web-admin]
+kind = "web"
+deps = ["web-ui", "web-client"]
