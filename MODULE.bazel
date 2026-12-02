@@ -47,4 +47,10 @@ uv.override_package(
     lock = "//:uv.lock",
     target = "//wxmodel",
 )
+
+uv.override_package(
+    name = "wxunits",
+    lock = "//:uv.lock",
+    target = "//wxunits",
+)
 use_repo(uv, "pypi")
