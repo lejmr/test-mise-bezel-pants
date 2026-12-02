@@ -12,8 +12,6 @@ kind = "zig"
 [members.wxmodel]
 kind = "python"
 
-[members.wxunits]
-kind = "python"
 
 [members.fastapi]
 kind = "python"
@@ -34,7 +32,7 @@ deps = ["zig_hocon"]
 
 [members.wxtransform]
 kind = "python"
-deps = ["wxcalc", "wxmodel", "wxunits"]
+deps = ["wxcalc", "wxmodel"]
 
 [members.wxqc]
 kind = "zig"

@@ -4,11 +4,10 @@ version = "0.1.0"
 description = "Transformations of observation series over the wxcalc C library"
 readme = "README.md"
 requires-python = ">=3.13"
-dependencies = ["wxmodel", "wxunits"]
+dependencies = ["wxmodel"]
 
 [tool.uv.sources]
 wxmodel = { workspace = true }
-wxunits = { workspace = true }
 
 [build-system]
 requires = ["hatchling>=1.27"]

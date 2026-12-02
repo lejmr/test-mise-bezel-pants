@@ -4,7 +4,8 @@ from collections.abc import Mapping
 from datetime import datetime
 
 from wxmodel import Observation, Variable
-from wxunits import to_base
+
+from .units import to_base
 
 _FIELDS = {
     "temperature": Variable.TEMPERATURE,
