@@ -13,8 +13,5 @@ py_member(
     data = [":libwxcalc"],
     platform = "macosx_11_0_arm64",
     version = "0.1.0",
-    deps = [
-        "//wxmodel",
-        "//wxunits",
-    ],
+    deps = ["//wxmodel"],
 )
