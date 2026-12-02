@@ -1,23 +1,27 @@
 import "@wx/ui/style.css";
 import { adminClient, dataClient, type QcReport } from "@wx/client";
+import { layout } from "@wx/ui";
 import { parseRoute } from "./route.ts";
 import { session } from "./session.ts";
 import { loginForm, stationAdmin, stationTable } from "./views.ts";
 
 const data = dataClient(import.meta.env.VITE_DATA_API ?? "http://127.0.0.1:8001");
 const app = document.querySelector<HTMLElement>("#app")!;
+const show = (body: string) => {
+  app.innerHTML = layout("Počasí – správa", [["#/", "Stanice"]], body);
+};
 
 const adminApi = () =>
   adminClient(import.meta.env.VITE_ADMIN_API ?? "http://127.0.0.1:8002", session.token() ?? "");
 
 async function render(report: QcReport | null = null): Promise<void> {
   if (!session.token()) {
-    app.innerHTML = loginForm();
+    show(loginForm());
     return;
   }
   const route = parseRoute(location.hash);
   if (route.page === "stations") {
-    app.innerHTML = stationTable(await data.stations());
+    show(stationTable(await data.stations()));
     return;
   }
   const [station, flags, queue] = await Promise.all([
@@ -25,7 +29,7 @@ async function render(report: QcReport | null = null): Promise<void> {
     adminApi().flags(route.id),
     adminApi().queue(route.id),
   ]);
-  app.innerHTML = stationAdmin(station, flags, report, queue);
+  show(stationAdmin(station, flags, report, queue));
 }
 
 app.addEventListener("submit", (event) => {
