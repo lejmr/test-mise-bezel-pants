@@ -50,6 +50,12 @@ uv.project(
 
 # Workspace members are editable packages in uv.lock, each needs the Bazel target that replaces it.
 uv.override_package(
+    name = "data-api",
+    lock = "//:uv.lock",
+    target = "//data-api:data_api",
+)
+
+uv.override_package(
     name = "fastapi",
     lock = "//:uv.lock",
     target = "//fastapi",
