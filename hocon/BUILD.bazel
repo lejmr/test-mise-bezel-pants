@@ -1,0 +1,51 @@
+load("@rules_zig//zig:defs.bzl", "zig_binary", "zig_configure_binary", "zig_configure_test", "zig_library", "zig_test")
+load("//tools/zig:defs.bzl", "zig_fmt_test")
+
+# hocon is on Zig 0.16.0 (build.zig.zon): the targets that build go through zig_configure_* with that version, the
+# targets they wrap are manual.
+zig_library(
+    name = "lib",
+    srcs = glob(["src/**/*.zig"], exclude = ["src/main.zig"]),
+    import_name = "hocon",
+    main = "src/root.zig",
+    tags = ["manual"],
+)
+
+zig_binary(
+    name = "cli",
+    main = "src/main.zig",
+    tags = ["manual"],
+    deps = [":lib"],
+)
+
+zig_test(
+    name = "test_manual",
+    tags = ["manual"],
+    deps = [":lib"],
+)
+
+zig_fmt_test(
+    name = "format_manual",
+    srcs = glob(["**/*.zig", "**/*.zon"]),
+    tags = ["manual"],
+)
+
+# `zig build -Doptimize=ReleaseFast`: the `hocon` executable
+zig_configure_binary(
+    name = "hocon",
+    actual = ":cli",
+    mode = "release_fast",
+    zig_version = "0.16.0",
+)
+
+zig_configure_test(
+    name = "test",
+    actual = ":test_manual",
+    zig_version = "0.16.0",
+)
+
+zig_configure_test(
+    name = "format",
+    actual = ":format_manual",
+    zig_version = "0.16.0",
+)
