@@ -4,6 +4,7 @@ from pydantic import AwareDatetime, BaseModel
 from wxconfig import Settings, load
 from wxdb import Store
 from wxmodel import Observation
+from wxtransform import derive
 
 
 class StationOut(BaseModel):
@@ -20,6 +21,8 @@ class Point(BaseModel):
     humidity_pct: float | None = None
     wind_ms: float | None = None
     precip_mm: float | None = None
+    dew_point_c: float | None = None
+    heat_index_c: float | None = None
 
 
 class Series(BaseModel):
@@ -28,7 +31,14 @@ class Series(BaseModel):
 
 
 def _point(obs: Observation) -> Point:
-    return Point(time=obs.time, **{v.value: value for v, value in obs.values.items()})
+    """The measured values and what follows from them (dew point, heat index)."""
+    derived = derive(obs)
+    return Point(
+        time=obs.time,
+        dew_point_c=derived.dew_point_c,
+        heat_index_c=derived.heat_index_c,
+        **{v.value: value for v, value in obs.values.items()},
+    )
 
 
 def create_app(store: Store | None = None, settings: Settings | None = None) -> FastAPI:
