@@ -1,0 +1,5 @@
+# Tools of the wx monorepo, pinned; `mise install` fetches them. Tasks come with the members.
+[tools]
+zig = "0.17.1"
+uv = "0.13.10"
+bun = "1.4.5"
