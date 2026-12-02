@@ -5,7 +5,13 @@ module(name = "wx")
 bazel_dep(name = "rules_zig", version = "0.17.0")
 
 # Zig, the version each member's build.zig.zon names (zig_configure_* with zig_version where it is not the default).
+# rules_zig 0.17.0 does not know 0.17.1: tools/zig/versions.json is its entry from https://ziglang.org/download/index.json.
 zig = use_extension("@rules_zig//zig:extensions.bzl", "zig")
+zig.index(file = "//tools/zig:versions.json")
+zig.toolchain(
+    default = True,
+    zig_version = "0.17.1",
+)
 zig.toolchain(zig_version = "0.16.0")
 use_repo(zig, "zig_toolchains")
 

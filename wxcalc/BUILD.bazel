@@ -1,0 +1,27 @@
+load("@rules_zig//zig:defs.bzl", "zig_configure", "zig_shared_library", "zig_test")
+load("//tools/zig:defs.bzl", "zig_fmt_test")
+
+zig_shared_library(
+    name = "wxcalc",
+    extra_srcs = ["include/wxcalc.h"],  # the C header ships with the library (installHeader)
+    main = "src/root.zig",
+    tags = ["manual"],
+)
+
+# `zig build -Doptimize=ReleaseFast`: libwxcalc.{dylib,so}
+zig_configure(
+    name = "release",
+    actual = ":wxcalc",
+    mode = "release_fast",
+    visibility = ["//visibility:public"],
+)
+
+zig_test(
+    name = "test",
+    main = "src/root.zig",
+)
+
+zig_fmt_test(
+    name = "format",
+    srcs = glob(["**/*.zig", "**/*.zon"]),
+)

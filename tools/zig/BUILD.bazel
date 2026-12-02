@@ -1,1 +1,2 @@
-# Package of defs.bzl (a .bzl file is loaded from a package).
+# Package of defs.bzl (a .bzl file is loaded from a package) and of the Zig version index.
+exports_files(["versions.json"])
