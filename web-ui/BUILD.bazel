@@ -1,0 +1,3 @@
+load("//tools/bun:defs.bzl", "web_member")
+
+web_member(checks = ["format", "typecheck", "test"])  # a library: the apps bundle its sources

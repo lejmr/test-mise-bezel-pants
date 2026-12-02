@@ -1,1 +1,8 @@
 exports_files(["pyproject.toml"])  # ruff and ty configuration of every Python member
+
+# The root of the Bun workspace, read by every web member's commands (bun.lock stands for node_modules).
+filegroup(
+    name = "bun_workspace",
+    srcs = ["biome.json", "bun.lock", "package.json", "tsconfig.base.json"],
+    visibility = ["//visibility:public"],
+)

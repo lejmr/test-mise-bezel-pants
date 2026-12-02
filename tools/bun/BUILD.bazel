@@ -1,0 +1,2 @@
+# Package of defs.bzl and repos.bzl (Bun, node_modules) and of the command runner.
+exports_files(["run.sh"])

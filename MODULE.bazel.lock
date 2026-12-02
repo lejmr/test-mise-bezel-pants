@@ -243,6 +243,32 @@
   },
   "selectedYankedVersions": {},
   "moduleExtensions": {
+    "//tools/bun:repos.bzl%bun_ext": {
+      "general": {
+        "bzlTransitiveDigest": "ib+N62a/UgQWWnI7DafcrWkAIHf7QwFsIFnZH5fJAPQ=",
+        "usagesDigest": "ghHj0ww37uvxw8NQbCrM7qNaSRW00EBnJrULOi8spAE=",
+        "recordedInputs": [
+          "FILE:@@//package.json f2b876b44a1e162f687089f67a3e7ca1d09f9310dd5e07741ffa92d0a76a023f"
+        ],
+        "generatedRepoSpecs": {
+          "bun": {
+            "repoRuleId": "@@//tools/bun:repos.bzl%_bun",
+            "attributes": {}
+          },
+          "web_deps": {
+            "repoRuleId": "@@//tools/bun:repos.bzl%_web_deps",
+            "attributes": {
+              "bun": "@@+bun_ext+bun//:bun",
+              "manifests": [
+                "@@//:package.json",
+                "@@//web-ui:package.json"
+              ],
+              "lockfile": "@@//:bun.lock"
+            }
+          }
+        }
+      }
+    },
     "@@aspect_tools_telemetry+//:extension.bzl%telemetry": {
       "general": {
         "bzlTransitiveDigest": "ihzLOoAnQP6Y5iSYOhEjvb6uxEbA6ZgH8Qikau2lGRU=",
