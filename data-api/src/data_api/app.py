@@ -8,7 +8,7 @@ from pydantic import AwareDatetime, BaseModel
 from wxconfig import Settings, load
 from wxdb import Store
 from wxmodel import Observation, Variable
-from wxtransform import derive, resample
+from wxtransform import derive, precip_intensity, resample
 
 
 class StationOut(BaseModel):
@@ -32,6 +32,7 @@ class Point(BaseModel):
     precip_mm: float | None = None
     dew_point_c: float | None = None
     heat_index_c: float | None = None
+    precip_intensity: str | None = None
     corrected: list[str] = []
 
 
@@ -53,13 +54,18 @@ class Page(Series):
     limit: int
 
 
-def _point(obs: Observation, corrected: AbstractSet[tuple[datetime, Variable]] = frozenset()) -> Point:
-    """The values (corrected where an operator approved it) and what follows from them (dew point, heat index)."""
+def _point(
+    obs: Observation, corrected: AbstractSet[tuple[datetime, Variable]] = frozenset(), per_hour: float = 3.0
+) -> Point:
+    """The values (corrected where an operator approved it) and what follows from them: dew point, heat index and
+    the rain intensity, with `per_hour` readings of this kind in an hour (3 for the stations' 20 minute steps)."""
     derived = derive(obs)
+    precip = obs.get(Variable.PRECIPITATION)
     return Point(
         time=obs.time,
         dew_point_c=derived.dew_point_c,
         heat_index_c=derived.heat_index_c,
+        precip_intensity=None if precip is None else precip_intensity(precip * per_hour),
         corrected=sorted(v.value for t, v in corrected if t == obs.time),
         **{v.value: value for v, value in obs.values.items()},
     )
@@ -126,7 +132,7 @@ def create_app(store: Store | None = None, settings: Settings | None = None) -> 
         observations = resample(
             app.state.store.observations(station_id, start, end, corrected=True), timedelta(minutes=step_minutes)
         )
-        return Series(station_id=station_id, points=[_point(o) for o in observations])
+        return Series(station_id=station_id, points=[_point(o, per_hour=60 / step_minutes) for o in observations])
 
     @app.get("/stations/{station_id}/quality")
     def quality(station_id: str) -> Quality:
