@@ -2,10 +2,14 @@
   "name": "wx",
   "private": true,
   "packageManager": "bun@1.4.5",
-  "workspaces": ["web-ui"],
+  "workspaces": [
+    "web-ui",
+    "web-client"
+  ],
   "devDependencies": {
     "@biomejs/biome": "^2.6.9",
     "@types/bun": "^1.4.5",
-    "typescript": "^5.9.3"
+    "typescript": "^5.9.3",
+    "openapi-typescript": "^7.13.0"
   }
 }

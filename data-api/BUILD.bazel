@@ -1,5 +1,7 @@
 load("//tools/py:defs.bzl", "py_member")
 
+exports_files(["openapi.json"])  # web-client generates its types from it
+
 py_member(
     name = "data_api",
     test_data = ["openapi.json"],  # test_openapi.py compares the committed schema with the app's

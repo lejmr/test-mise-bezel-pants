@@ -68,4 +68,8 @@ def _bun_ext_impl(mctx):
         lockfile = Label("//:bun.lock"),
     )
 
+    # A function of package.json alone: kept out of MODULE.bazel.lock, which would otherwise change with every
+    # edit of the root package.json.
+    return mctx.extension_metadata(reproducible = True)
+
 bun_ext = module_extension(implementation = _bun_ext_impl)
