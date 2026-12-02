@@ -40,21 +40,21 @@ deps = ["wxcalc", "wxmodel", "wxunits"]
 kind = "zig"
 deps = ["wxcalc"]
 
-[members.wxdb]
+[members.wxstore]
 kind = "python"
 deps = ["wxmodel", "wxconfig"]
 
 [members.ingest-api]
 kind = "python"
-deps = ["fastapi", "wxconfig", "wxdb", "wxmodel"]
+deps = ["fastapi", "wxconfig", "wxstore", "wxmodel"]
 
 [members.data-api]
 kind = "python"
-deps = ["fastapi", "wxconfig", "wxdb", "wxmodel", "wxtransform"]
+deps = ["fastapi", "wxconfig", "wxstore", "wxmodel", "wxtransform"]
 
 [members.admin-api]
 kind = "python"
-deps = ["fastapi", "wxconfig", "wxcorrect", "wxdb", "wxmodel"]
+deps = ["fastapi", "wxconfig", "wxcorrect", "wxstore", "wxmodel"]
 
 [members.web-ui]
 kind = "web"
@@ -80,7 +80,7 @@ deps = ["wxmodel"]
 
 [members.e2e]
 kind = "python"
-deps = ["admin-api", "data-api", "ingest-api", "simulator", "wxconfig", "wxdb"]
+deps = ["admin-api", "data-api", "ingest-api", "simulator", "wxconfig", "wxstore"]
 # tests only, nothing to build
 checks = ["format", "lint", "typecheck", "test"]
 

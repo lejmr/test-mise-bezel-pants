@@ -4,12 +4,12 @@ version = "0.1.0"
 description = "HTTP API through which stations send observations"
 readme = "README.md"
 requires-python = ">=3.13"
-dependencies = ["fastapi", "uvicorn>=0.30", "wxconfig", "wxdb", "wxmodel"]
+dependencies = ["fastapi", "uvicorn>=0.30", "wxconfig", "wxstore", "wxmodel"]
 
 [tool.uv.sources]
 fastapi = { workspace = true }
 wxconfig = { workspace = true }
-wxdb = { workspace = true }
+wxstore = { workspace = true }
 wxmodel = { workspace = true }
 
 [build-system]

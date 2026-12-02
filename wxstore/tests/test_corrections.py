@@ -1,7 +1,7 @@
 from datetime import UTC, datetime
 
-from wxdb import Store
 from wxmodel import Station, Variable
+from wxstore import Store
 
 T0 = datetime(2026, 11, 1, 6, tzinfo=UTC)
 

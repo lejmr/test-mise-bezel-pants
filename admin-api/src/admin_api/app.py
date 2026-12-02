@@ -9,7 +9,7 @@ from pydantic import AwareDatetime, BaseModel
 
 from wxconfig import Settings, load
 from wxcorrect import Kind, propose, run_qc
-from wxdb import Correction, Store, StoredFlag
+from wxstore import Correction, Store, StoredFlag
 
 
 class FlagOut(BaseModel):

@@ -95,7 +95,7 @@ class Store:
     def _migrate(self) -> None:
         (version,) = self._conn.execute("PRAGMA user_version").fetchone()
         if version > len(MIGRATIONS):
-            raise RuntimeError(f"database schema {version} is newer than this wxdb ({len(MIGRATIONS)})")
+            raise RuntimeError(f"database schema {version} is newer than this wxstore ({len(MIGRATIONS)})")
         for number, script in enumerate(MIGRATIONS[version:], start=version + 1):
             with self._conn:
                 self._conn.executescript(f"BEGIN; {script} PRAGMA user_version = {number}; COMMIT;")
