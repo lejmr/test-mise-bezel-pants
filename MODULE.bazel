@@ -62,6 +62,12 @@ uv.override_package(
 )
 
 uv.override_package(
+    name = "wxdb",
+    lock = "//:uv.lock",
+    target = "//wxdb",
+)
+
+uv.override_package(
     name = "wxmodel",
     lock = "//:uv.lock",
     target = "//wxmodel",

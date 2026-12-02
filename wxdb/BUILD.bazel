@@ -1,0 +1,10 @@
+load("//tools/py:defs.bzl", "py_member")
+
+py_member(
+    name = "wxdb",
+    version = "0.1.0",
+    deps = [
+        "//wxconfig",
+        "//wxmodel",
+    ],
+)
