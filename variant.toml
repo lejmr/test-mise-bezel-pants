@@ -1,0 +1,10 @@
+# Harness data, not part of the build: what this variant owns (left out when its sources are compared with apps/)
+# and the commands the measured operations run, from the repository root. {base} is the revision a change is
+# compared against.
+own = [".bazelversion", ".bazelrc", ".bazelignore", "MODULE.bazel", "MODULE.bazel.lock", "BUILD.bazel", "*/BUILD.bazel", "*.bzl", "tools/*"]
+
+[commands]
+validate = ["bazel", "test", "//..."]
+affected = ["bazel", "run", "//tools:affected", "--", "{base}", "test"]
+affected_list = ["bazel", "run", "//tools:affected", "--", "{base}", "--list", "test"]
+build = ["bazel", "build", "//..."]
