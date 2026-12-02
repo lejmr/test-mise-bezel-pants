@@ -38,3 +38,11 @@ def test_wind_mean_of_opposite_directions_near_north():
 def test_wind_mean_needs_matching_lengths():
     with pytest.raises(ValueError, match="as many"):
         _native.wind_mean([1, 2], [3])
+
+
+def test_precip_intensity():
+    from wxtransform import precip_intensity
+
+    assert [precip_intensity(x) for x in (0, 1, 5, 20, 80)] == ["none", "light", "moderate", "heavy", "violent"]
+    with pytest.raises(ValueError):
+        precip_intensity(-1)
