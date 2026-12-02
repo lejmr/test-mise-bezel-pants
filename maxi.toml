@@ -44,14 +44,17 @@ deps = ["wxmodel", "wxconfig"]
 
 [members.ingest-api]
 kind = "python"
+dir = "services/ingest-api"
 deps = ["fastapi", "wxconfig", "wxstore", "wxmodel"]
 
 [members.data-api]
 kind = "python"
+dir = "services/data-api"
 deps = ["fastapi", "wxconfig", "wxstore", "wxmodel", "wxtransform"]
 
 [members.admin-api]
 kind = "python"
+dir = "services/admin-api"
 deps = ["fastapi", "wxconfig", "wxcorrect", "wxstore", "wxmodel"]
 
 [members.web-ui]
