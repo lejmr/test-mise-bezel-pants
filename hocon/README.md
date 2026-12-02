@@ -118,8 +118,21 @@ path and the line are copies, since a failed parse frees the files it read;
 `deinit` with the allocator the parse was given frees them. A slice has no file
 name, so after `parseFromSlice` the path is empty and the render starts at
 `3:11:`. Errors with no place in a file — out of memory, a file that cannot be
-read, a missing field or a type mismatch in the conversion — render as
-`error: MissingField`.
+read — render as `error: FileNotFound`.
+
+An error in turning the document into your type also says which value it is
+about, `diag.key_path`, and what the type wanted there, `diag.expected`; text
+that is no duration, period or size (below) too. It points at the value where
+it is written, or at the `${` it came from. An empty list or object has nothing
+to point at, a value from an included `.json` file no place (std.json copies its
+text), and a missing field no value, so for those it is the first line alone:
+
+```
+deploy/prod/app.conf:7:10: error: InvalidCharacter at db.pool: expected u8
+  pool = eight
+         ^
+error: MissingField at db.host
+```
 
 It is the first error the parser runs into, and the parser reads the whole
 file before it builds any value: a stray `}` on line 9 is reported before a
@@ -168,6 +181,29 @@ const keys = try hocon.parsePath(arena, "server.\"tls.cert\".path", &diag);
 The keys point into memory the call allocates, so pass an arena; `diag` may be
 `null`, and is filled in like a parse of a slice, the path being the source.
 
+Times and sizes have types of their own, read from text in the units format
+of the spec — any unit it lists, a bare number in the default one:
+
+```zig
+const Cache = struct {
+    ttl: hocon.Duration = .of(30, .s),        // "30s", "1500 ms", "2 hours", 1500 (= ms)
+    retention: hocon.Period = .of(3, .mo),    // "3 mo", "2 weeks", "1y", 14 (= days)
+    size: hocon.Size = .of(512, .MiB),        // "512M", "1 GiB", "10kB", 4096 (= B)
+};
+
+cache.ttl.as(.weeks)         // f64: kept in nanoseconds, read in any unit
+cache.ttl.whole(.ms)         // i64, cut toward zero
+cache.ttl.toIo()             // std.Io.Duration
+cache.retention.months       // years, months, days, as java.time.Period
+cache.retention.toDuration() // error.NotExact while it has months or years
+cache.size.whole(.B)         // u64
+```
+
+A `Period` is calendar time: a month has no fixed length, so it does not turn
+into a `Duration`. `stringify` writes each one in the largest unit that says it
+exactly (`90s`, `3mo`, `512MiB`), which reads back the same. Without a struct,
+`hocon.Duration.fromValue(value)` reads one `hocon.Value`.
+
 ### Command line
 
 `zig build` also installs `hocon`, which prints a file resolved, as HOCON —
@@ -205,6 +241,99 @@ port = 8080
 port = ${?WOMBAT_PORT}
 ```
 
+With a command in front, `hocon` does more than print the file. The commands
+read files the same way, and take `--env` like the above, `--json` where they
+print something, anywhere among their arguments (`hocon` alone lists them all).
+A file named like a command is `./get`.
+
+`hocon get <path> <file.conf>` prints one value. Text comes out as it is, so a
+shell script can take it; an object or a list comes out as HOCON, or with
+`--json` as JSON (`--hocon` writes text as HOCON too, quoted where it needs
+it). The path is a HOCON path, quotes and all, and one that is not there exits 1:
+
+```sh
+$ hocon get server.host server.conf
+example.org
+$ PORT=$(hocon get server.port server.conf)
+$ hocon get server --json server.conf
+{"host":"example.org","port":8080,"tags":["a","b c"],"tls":"on"}
+$ hocon get server.nope server.conf
+error: no value at 'server.nope'
+```
+
+`hocon check <file.conf>...` reads each file: syntax, includes, substitutions,
+cycles. A good one is `ok` on stdout, a bad one gets its error and caret on
+stderr, and at the end it says how many failed, with exit 1. With
+`--schema <file.zig>:<Type>` the files are read into your own struct, so a
+value of the wrong type fails as it would in your program:
+
+```sh
+$ hocon check --schema src/config.zig:Config deploy/*/app.conf
+deploy/prod/app.conf:7:10: error: InvalidCharacter at db.pool: expected u8
+  pool = eight
+         ^
+deploy/staging/app.conf: ok
+1 of 2 failed
+```
+
+A struct exists only when Zig compiles, so `hocon` writes a small program with
+your type in it and runs it with `zig run`, from the `PATH`. That needs a zig
+of the version the library is written for (0.16), and `src/config.zig` has to
+stand on its own: it imports `std` and `hocon`, nothing else. The library comes
+with the binary, which unpacks its own source into `~/.cache/zig-hocon/` (or
+`$XDG_CACHE_HOME`) the first time; zig caches the build, so only the first run
+of a type, or of a changed one, waits for the compiler.
+
+`hocon diff <a.conf> <b.conf>` compares two files as they resolve, path by
+path, not line by line. Values are printed as JSON, so `8080` and `"8080"` look
+as different as they are; a list is compared whole, an object key by key in any
+order. Exit 0 when there is no difference, 1 when there is, 2 when a file
+cannot be read or compared, as for diff(1); `--json` for a program to read:
+
+```sh
+$ hocon diff defaults.conf prod.conf
+~ port: 8080 → 443
+~ plugins: ["auth"] → ["auth","metrics"]
++ db.host: "db.example.org"
+- feature.beta
+$ hocon --env=keep prod.conf > deploy.conf && hocon diff prod.conf deploy.conf; echo $?
+0
+```
+
+#### From `build.zig`
+
+There is no build API: a build runs the binary from the dependency, over
+whatever files it finds. Here `zig build check-config` reads every
+`deploy/**/*.conf` into `Config`, and `zig build compact` writes the production
+config into one file, its variables left for the server:
+
+```zig
+const hocon = b.dependency("hocon", .{ .target = target, .optimize = optimize });
+
+const check = b.addRunArtifact(hocon.artifact("hocon"));
+check.addArgs(&.{ "check", "--schema", b.fmt("{s}:Config", .{b.pathFromRoot("src/config.zig")}) });
+check.addFileInput(b.path("src/config.zig"));
+var deploy = try b.build_root.handle.openDir(b.graph.io, "deploy", .{ .iterate = true });
+defer deploy.close(b.graph.io);
+var walker = try deploy.walk(b.allocator);
+defer walker.deinit();
+while (try walker.next(b.graph.io)) |entry| {
+    if (entry.kind == .file and std.mem.endsWith(u8, entry.path, ".conf"))
+        check.addFileArg(b.path(b.fmt("deploy/{s}", .{entry.path})));
+}
+b.step("check-config", "Check deploy/**/*.conf against Config").dependOn(&check.step);
+
+const compact = b.addRunArtifact(hocon.artifact("hocon"));
+compact.addArgs(&.{ "--hocon", "--env=keep" });
+compact.addFileArg(b.path("deploy/prod/app.conf"));
+const prod = compact.captureStdOut(.{ .basename = "prod.conf" });
+b.step("compact", "Compact deploy/prod/app.conf").dependOn(&b.addInstallFile(prod, "prod.conf").step);
+```
+
+`build` returns `!void` for the directory walk. A failed check fails the step,
+with the errors above in the build's output; leave the step out of the default
+one, or make it a dependency of `install`, as suits the project.
+
 ## Features
 
 Tracks coverage of the [HOCON spec](https://github.com/lightbend/config/blob/main/HOCON.md),
@@ -237,6 +366,9 @@ Not spec sections of their own, but needed to get there, and already done:
 - [x] Quoted and unquoted values stay distinguishable in the tree, which type
       inference needs to tell `a = "1"` from `a = 1`
 - [x] A value with nothing in it (`a =`) is a parse error rather than a crash
+- [x] Nesting deeper than 500 (blocks, lists, dotted keys, also in an included
+      `.json` or `.properties`), or a chain of 500 substitutions or layers of one
+      key, is `error.TooDeep` rather than a stack overflow
 
 - [x] [Multi-line strings](https://github.com/lightbend/config/blob/main/HOCON.md#multi-line-strings)
       — a text part like any other, on the key side and as an include path too;
@@ -314,7 +446,12 @@ Not spec sections of their own, but needed to get there, and already done:
       evaluated. A reference that needs itself any other way is
       `SubstitutionCycle`.
 
-- [ ] [Conversion of numerically-indexed objects to arrays](https://github.com/lightbend/config/blob/main/HOCON.md#conversion-of-numerically-indexed-objects-to-arrays)
+- [x] [Conversion of numerically-indexed objects to arrays](https://github.com/lightbend/config/blob/main/HOCON.md#conversion-of-numerically-indexed-objects-to-arrays)
+      — next to a list in a concatenation, and read into a slice or an array, an
+      object with numeric keys is the list of its values in key order, gaps
+      closed: `[] { "2" : b, "0" : a }` is `[a, b]`, and `list.0 = a` in a
+      properties file makes one. Other keys are left out; with none left it
+      stays a type error. Keys read as java reads them (`01`, `+1` count).
 - [x] [The `+=` field separator](https://github.com/lightbend/config/blob/main/HOCON.md#the--field-separator)
       — `a += b` is `a = ${?a} [b]` with the field's whole path in the ref, so
       it starts a list or appends to the one below it, also under a dotted key,
@@ -380,11 +517,21 @@ these are what makes the format pleasant, so they are on the roadmap.
       string exactly as written (`1.50` stays `"1.50"`), unquoted `null` fits
       only an optional, and objects and arrays never become strings. One
       deliberate difference from typesafe/config: `1.5` into an integer is an
-      error rather than a silent `1`. Not yet: numerically-indexed objects as
-      lists.
-- [ ] [Duration format](https://github.com/lightbend/config/blob/main/HOCON.md#duration-format) (`10s`, `5m`, ...)
-- [ ] [Period format](https://github.com/lightbend/config/blob/main/HOCON.md#period-format) (`3d`, `2 weeks`, ...)
-- [ ] [Size in bytes format](https://github.com/lightbend/config/blob/main/HOCON.md#size-in-bytes-format) (`512K`, `1G`, ...)
+      error rather than a silent `1`. An object with numeric keys reads as a
+      list (see above).
+- [x] [Duration format](https://github.com/lightbend/config/blob/main/HOCON.md#duration-format) (`10s`, `5m`, ...)
+      — `hocon.Duration`, nanoseconds in an i96 like `std.Io.Duration`. A
+      fraction is exact, no floats (`0.3 s` is 300000000ns), where
+      typesafe/config multiplies a double and can round (`9.999…9 s`). Where
+      typesafe/config saturates at 292 years, an i96 holds the value, and past
+      that it is `error.Overflow`. The number is JSON's: `.5 s` and `01 s`,
+      which typesafe/config takes, are errors.
+- [x] [Period format](https://github.com/lightbend/config/blob/main/HOCON.md#period-format) (`3d`, `2 weeks`, ...)
+      — `hocon.Period`, `{ years, months, days }` like `java.time.Period`;
+      weeks are days, the number a whole one.
+- [x] [Size in bytes format](https://github.com/lightbend/config/blob/main/HOCON.md#size-in-bytes-format) (`512K`, `1G`, ...)
+      — `hocon.Size`, bytes in a u64, so up to 16 EiB where typesafe/config's
+      long stops at 8. Zetta and yotta are there, for a fraction of one.
 - [ ] [Config object merging and file merging](https://github.com/lightbend/config/blob/main/HOCON.md#config-object-merging-and-file-merging) (`with_fallback`-style)
 - [x] [Substitution fallback to environment variables](https://github.com/lightbend/config/blob/main/HOCON.md#substitution-fallback-to-environment-variables)
       — a path that is not in the document at all reads the variable of the
@@ -476,17 +623,25 @@ rather than the format.
       string, otherwise a JSON string, always on one line (`\n`, never `"""`),
       and bytes that are not UTF-8 are a list of numbers, as std.json has them;
       a float is the shortest digits that read back the same, with an exponent
-      outside 1e-6…1e21, and `nan`/`inf` as strings. One known loss: a `${…}`
-      from a file included inside a block also falls back to the path without
-      that block, a key or a variable, which one `${…}` cannot say. Written
-      out, that fallback is gone whenever the key inside the block ends up
-      absent, as with `--env=keep` and an optional there that finds nothing.
+      outside 1e-6…1e21, and `nan`/`inf` as strings. A `+=` still waiting is
+      written as `+=` again. A `${…}` from a file included inside a block
+      also falls back to the path without that block; a field that still
+      needs it is the key written twice, `a = ${x}` under `a = ${?block.x}`,
+      and a self-reference, `+=` too, is its earlier layers over `a = ${x}`.
+      Known losses, each needing an unusual input: inside a list or a
+      concatenation other than `+=` one `${…}` cannot say that, and only the
+      path with the block is written; an object found at `block.x` merges
+      onto `${x}`, which then has to resolve too; and written out, the
+      fallback reads variables the original never does, `block.x` with the
+      dot, and `x` once a self-reference's root `x` vanishes.
 - [x] Command line — `hocon <file.conf>` prints the resolved file as HOCON,
       `hocon --json <file.conf>` as JSON; exits 1 on rejection, and substitutions
       fall back to its environment (`--env=none` to not, `--env=keep` to leave
       them for later). With `--json` it is the same contract as a
       conformance adapter, so it is what the suite
-      measures (`conformance/adapters/zig-hocon.sh`).
+      measures (`conformance/adapters/zig-hocon.sh`). `hocon get` prints one
+      value, `hocon check` reads files and with `--schema` into a struct,
+      `hocon diff` compares two by path.
 - [ ] Public API, the rest — the other `ParseOptions` fields (`ignore_unknown_fields`;
       unknown keys are ignored for now), and `parseFromValue`.
 
@@ -520,7 +675,7 @@ wins and the row says so. Where it stands today:
 | Java <sub>typesafe/config 1.4.9</sub> | 90% (399/445) | 99% (442/445) | 96% (428/445) |
 | Java main <sub>typesafe/config main@275f872, unreleased</sub> | 93% (412/445) | 96% (428/445) | 99% (442/445) |
 | pyhocon <sub>pyhocon 0.3.63</sub> | 70% (312/445) | 66% (295/445) | 68% (304/445) |
-| zig-hocon <sub>zig-hocon code@23d4265</sub> | 98% (437/445) | 89% (394/445) | 91% (407/445) |
+| zig-hocon <sub>zig-hocon code@2012bd0</sub> | 99% (442/445) | 90% (399/445) | 93% (412/445) |
 
 <!-- conformance:end -->
 
