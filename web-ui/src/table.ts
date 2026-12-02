@@ -2,6 +2,8 @@
 export interface Column<Row> {
   header: string;
   cell: (row: Row) => string;
+  /** The cell links to this address. */
+  href?: (row: Row) => string;
   align?: "left" | "right";
 }
 
@@ -15,8 +17,12 @@ export function table<Row>(rows: Row[], columns: Column<Row>[], empty = "Žádn�
   if (rows.length === 0) {
     return `<table><thead><tr>${head}</tr></thead><tbody><tr><td colspan="${columns.length}">${escapeHtml(empty)}</td></tr></tbody></table>`;
   }
+  const content = (c: Column<Row>, r: Row) => {
+    const text = escapeHtml(c.cell(r));
+    return c.href ? `<a href="${escapeHtml(c.href(r))}">${text}</a>` : text;
+  };
   const body = rows
-    .map((r) => `<tr>${columns.map((c) => `<td${style(c)}>${escapeHtml(c.cell(r))}</td>`).join("")}</tr>`)
+    .map((r) => `<tr>${columns.map((c) => `<td${style(c)}>${content(c, r)}</td>`).join("")}</tr>`)
     .join("");
   return `<table><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table>`;
 }

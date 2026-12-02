@@ -1,0 +1,7 @@
+load("//tools/bun:defs.bzl", "web_member")
+
+# a Vite app over the workspace packages @wx/ui and @wx/client
+web_member(deps = [
+    "//web-client",
+    "//web-ui",
+])
