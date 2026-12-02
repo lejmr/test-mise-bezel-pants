@@ -4,7 +4,8 @@ from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
 from typing import TextIO
 
-from wxconfig import Period, load
+from wxconfig import Period, Settings, load
+from wxcorrect import run_qc
 from wxmodel import Variable
 from wxstore import Store
 from wxtransform import daily
@@ -38,6 +39,17 @@ def prune(store: Store, retention: Period, out: TextIO, now: datetime) -> int:
     return 0
 
 
+def qc(store: Store, settings: Settings, station_id: str, out: TextIO) -> int:
+    """QC of a station's whole series from a terminal, without the admin API; stored flags are not changed."""
+    if station_id not in {s.id for s in store.stations()}:
+        print(f"unknown station {station_id}", file=sys.stderr)
+        return 2
+    for flag in run_qc(store.observations(station_id), settings.qc):
+        kinds = ",".join(flag.kinds)
+        print(f"{flag.time:%Y-%m-%d %H:%M}\t{flag.variable.value}\t{flag.value:.1f}\t{kinds}", file=out)
+    return 0
+
+
 def main(argv: Sequence[str] | None = None, out: TextIO = sys.stdout, now: datetime | None = None) -> int:
     parser = argparse.ArgumentParser(prog="wx")
     commands = parser.add_subparsers(dest="command", required=True)
@@ -46,12 +58,16 @@ def main(argv: Sequence[str] | None = None, out: TextIO = sys.stdout, now: datet
     s.add_argument("station")
     s.add_argument("--days", type=int, default=7)
     commands.add_parser("prune", help="delete observations older than database.retention")
+    q = commands.add_parser("qc", help="quality control of a station, printed")
+    q.add_argument("station")
     args = parser.parse_args(argv)
     settings = load()
     store = Store.open(settings.database)
     try:
         if args.command == "stations":
             return stations(store, out)
+        if args.command == "qc":
+            return qc(store, settings, args.station, out)
         if args.command == "prune":
             return prune(store, settings.database.retention, out, now or datetime.now(UTC))
         return summary(store, args.station, args.days, out, now or datetime.now(UTC))

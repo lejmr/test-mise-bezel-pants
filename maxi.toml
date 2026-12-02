@@ -92,4 +92,4 @@ deps = ["wxconfig", "wxmodel", "wxqc", "wxtransform"]
 
 [members.cli]
 kind = "python"
-deps = ["wxconfig", "wxmodel", "wxstore", "wxtransform"]
+deps = ["wxconfig", "wxcorrect", "wxmodel", "wxstore", "wxtransform"]
