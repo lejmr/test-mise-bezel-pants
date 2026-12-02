@@ -1,4 +1,4 @@
-load("@rules_zig//zig:defs.bzl", "zig_configure", "zig_shared_library", "zig_test")
+load("@rules_zig//zig:defs.bzl", "zig_configure", "zig_library", "zig_shared_library", "zig_test")
 load("//tools/zig:defs.bzl", "zig_fmt_test")
 
 zig_shared_library(
@@ -14,6 +14,14 @@ zig_configure(
     actual = ":wxcalc",
     mode = "release_fast",
     visibility = ["//visibility:public"],
+)
+
+# the module other Zig members import (build.zig addModule), `wxcalc` is the name of the library above
+zig_library(
+    name = "module",
+    import_name = "wxcalc",
+    main = "src/root.zig",
+    visibility = ["//wxqc:__pkg__"],
 )
 
 zig_test(
