@@ -1,9 +1,10 @@
+import calendar
 import json
 import logging
 import os
 from collections.abc import Mapping
 from dataclasses import dataclass
-from datetime import timedelta
+from datetime import datetime, timedelta
 from pathlib import Path
 
 from zig_hocon import ConfigException, ConfigFactory, ConfigTree
@@ -16,9 +17,26 @@ class ConfigError(Exception):
 
 
 @dataclass(frozen=True, slots=True)
+class Period:
+    """years, months, days; built from the `Period` zig_hocon reads (a NamedTuple in that order)."""
+
+    years: int = 0
+    months: int = 0
+    days: int = 0
+
+    def before(self, when: datetime) -> datetime:
+        """The same moment this period earlier; a day missing in the target month is the month's last day."""
+        month = when.month - 1 - self.months - 12 * self.years
+        year, month = when.year + month // 12, month % 12 + 1
+        day = min(when.day, calendar.monthrange(year, month)[1])
+        return when.replace(year=year, month=month, day=day) - timedelta(days=self.days)
+
+
+@dataclass(frozen=True, slots=True)
 class DatabaseSettings:
     path: Path
     busy_timeout: timedelta
+    retention: Period
 
 
 @dataclass(frozen=True, slots=True)
@@ -66,6 +84,7 @@ def _settings(tree: ConfigTree) -> Settings:
         database=DatabaseSettings(
             path=Path(tree.get_string("database.path")),
             busy_timeout=tree.get_duration("database.busy-timeout"),
+            retention=Period(*tree.get_period("database.retention")),
         ),
         http=HttpSettings(
             host=tree.get_string("http.host"),
