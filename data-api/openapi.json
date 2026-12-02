@@ -52,6 +52,14 @@
       },
       "Point": {
         "properties": {
+          "corrected": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Corrected",
+            "type": "array"
+          },
           "dew_point_c": {
             "anyOf": [
               {
