@@ -1,5 +1,5 @@
 [project]
-name = "wxdb"
+name = "wxstore"
 version = "0.1.0"
 description = "SQLite storage of stations and observations"
 readme = "README.md"
@@ -15,4 +15,4 @@ requires = ["hatchling>=1.27"]
 build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/wxdb"]
+packages = ["src/wxstore"]

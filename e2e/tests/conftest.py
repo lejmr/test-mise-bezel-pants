@@ -7,7 +7,7 @@ import admin_api
 import data_api
 import ingest_api
 from wxconfig import load
-from wxdb import Store
+from wxstore import Store
 
 TOKEN = "e2e"
 T0 = datetime(2026, 11, 1, tzinfo=UTC)

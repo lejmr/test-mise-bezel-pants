@@ -17,6 +17,6 @@ py_member(
         "//ingest-api:ingest_api",
         "//simulator",
         "//wxconfig",
-        "//wxdb",
+        "//wxstore",
     ],
 )

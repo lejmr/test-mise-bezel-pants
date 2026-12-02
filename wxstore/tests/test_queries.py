@@ -3,9 +3,9 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from wxdb import Store
-from wxdb.store import MIGRATIONS
 from wxmodel import Observation, Station, Variable
+from wxstore import Store
+from wxstore.store import MIGRATIONS
 
 T0 = datetime(2026, 11, 1, tzinfo=UTC)
 

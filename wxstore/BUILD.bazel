@@ -1,7 +1,7 @@
 load("//tools/py:defs.bzl", "py_member")
 
 py_member(
-    name = "wxdb",
+    name = "wxstore",
     version = "0.1.0",
     deps = [
         "//wxconfig",

@@ -1,7 +1,7 @@
 from datetime import UTC, datetime, timedelta
 
-from wxdb import Store, StoredFlag
 from wxmodel import Station, Variable
+from wxstore import Store, StoredFlag
 
 T0 = datetime(2026, 11, 1, tzinfo=UTC)
 

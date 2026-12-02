@@ -10,8 +10,8 @@ py_member(
     deps = [
         "//fastapi",
         "//wxconfig",
-        "//wxdb",
         "//wxmodel",
+        "//wxstore",
         "//wxtransform",
         "@pypi//uvicorn",
     ],

@@ -11,8 +11,8 @@ py_member(
         "//fastapi",
         "//wxconfig",
         "//wxcorrect",
-        "//wxdb",
         "//wxmodel",
+        "//wxstore",
         "@pypi//uvicorn",
     ],
 )

@@ -13,8 +13,8 @@ def test_series_shows_approved_corrections_and_marks_them(client, store):
 
 
 def test_quality_counts_flags_and_corrections(client, store):
-    from wxdb import StoredFlag
     from wxmodel import Variable
+    from wxstore import StoredFlag
 
     store.replace_flags("praha", None, None, [StoredFlag("praha", T0, Variable.TEMPERATURE, 0.0, ("step",))])
     store.propose("praha", T0, Variable.TEMPERATURE, 0.0, 0.5)
