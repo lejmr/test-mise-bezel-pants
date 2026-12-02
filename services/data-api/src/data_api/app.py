@@ -1,8 +1,11 @@
+import csv
+import io
 from collections.abc import Set as AbstractSet
 from datetime import datetime, timedelta
 
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import PlainTextResponse
 from pydantic import AwareDatetime, BaseModel
 
 from wxconfig import Settings, load
@@ -133,6 +136,21 @@ def create_app(store: Store | None = None, settings: Settings | None = None) -> 
             app.state.store.observations(station_id, start, end, corrected=True), timedelta(minutes=step_minutes)
         )
         return Series(station_id=station_id, points=[_point(o, per_hour=60 / step_minutes) for o in observations])
+
+    @app.get("/stations/{station_id}/series.csv", response_class=PlainTextResponse)
+    def series_csv(station_id: str, start: AwareDatetime | None = None, end: AwareDatetime | None = None) -> str:
+        """The corrected series as CSV, one row per observation, for spreadsheets."""
+        station_or_404(station_id)
+        columns = ["time", *(v.value for v in Variable), "corrected"]
+        fixed = app.state.store.corrected_values(station_id)
+        out = io.StringIO()
+        writer = csv.writer(out, lineterminator="\n")
+        writer.writerow(columns)
+        for obs in app.state.store.observations(station_id, start, end, corrected=True):
+            values = ["" if obs.get(v) is None else obs.get(v) for v in Variable]
+            marked = " ".join(sorted(v.value for t, v in fixed if t == obs.time))
+            writer.writerow([obs.time.isoformat(), *values, marked])
+        return out.getvalue()
 
     @app.get("/stations/{station_id}/quality")
     def quality(station_id: str) -> Quality:
