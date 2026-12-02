@@ -1,6 +1,7 @@
 import csv
 import io
-from datetime import datetime
+from collections.abc import Callable
+from datetime import UTC, datetime, timedelta
 
 from fastapi import Body, FastAPI, HTTPException
 from fastapi.responses import JSONResponse
@@ -9,6 +10,9 @@ from pydantic import AwareDatetime, BaseModel, Field, ValidationError
 from wxconfig import Settings, load
 from wxmodel import InvalidObservation, Observation, Station, Variable, check
 from wxstore import Store
+
+# a station's clock may run a little ahead; more than this is a wrong clock, not weather from the future
+FUTURE_TOLERANCE = timedelta(minutes=5)
 
 
 class Health(BaseModel):
@@ -69,7 +73,11 @@ def _observation(station_id: str, reading: Reading) -> Observation:
     return Observation(station_id, time, {Variable(k): v for k, v in fields.items()})
 
 
-def create_app(store: Store | None = None, settings: Settings | None = None) -> FastAPI:
+def create_app(
+    store: Store | None = None,
+    settings: Settings | None = None,
+    clock: Callable[[], datetime] = lambda: datetime.now(UTC),
+) -> FastAPI:
     """The app over a store; without one it opens the database the settings name."""
     settings = settings or load()
     app = FastAPI(title="wx ingest", version="0.1.0")
@@ -141,6 +149,12 @@ def create_app(store: Store | None = None, settings: Settings | None = None) -> 
             raise HTTPException(404, f"unknown station {batch.station_id}")
         observations = [_observation(batch.station_id, r) for r in batch.readings]
         problems = []
+        horizon = clock() + FUTURE_TOLERANCE
+        for index, obs in enumerate(observations):
+            if obs.time > horizon:
+                problems.append(
+                    Problem(index=index, variable="time", value=obs.time.timestamp(), reason="in the future")
+                )
         for index, obs in enumerate(observations):
             try:
                 check(obs)
