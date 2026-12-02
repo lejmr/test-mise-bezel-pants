@@ -1,0 +1,22 @@
+load("//tools/py:defs.bzl", "py_member")
+
+# `[tool.uv] package = false`: only tests, nothing to build
+py_member(
+    name = "e2e",
+    checks = [
+        "format",
+        "lint",
+        "typecheck",
+        "test",
+    ],
+    package = False,
+    test_deps = ["@pypi//httpx"],  # fastapi's TestClient
+    deps = [
+        "//admin-api:admin_api",
+        "//data-api:data_api",
+        "//ingest-api:ingest_api",
+        "//simulator",
+        "//wxconfig",
+        "//wxdb",
+    ],
+)
