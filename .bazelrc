@@ -1,3 +1,7 @@
 # no bazel-* symlinks in the tree (the app's .gitignore stays untouched); `bazel info bazel-testlogs` finds the logs
 common --experimental_convenience_symlinks=ignore
 test --test_output=errors
+# the one dependency group of tools/uv/pyproject.toml; wheels are chosen for this Python (unset, rules_py builds sdists)
+common --@pypi//dep_group=all
+common --@aspect_rules_py//py:python_version=3.13
+common --repo_env=DO_NOT_TRACK=1  # aspect_tools_telemetry (a dependency of aspect_rules_py) collects usage data otherwise

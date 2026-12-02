@@ -1,0 +1,11 @@
+# Bazel-only stand-in for the root pyproject.toml, which is a virtual workspace root without [project]: aspect_rules_py
+# reads [project].name and exposes only the packages the dependency groups name. uv.lock is the root one.
+[project]
+name = "wx-bazel"
+version = "0"
+requires-python = ">=3.13"
+
+[dependency-groups]
+# What `uv sync --all-packages --all-groups --all-extras` installs, minus the members (Bazel targets): the root dev
+# group and the third-party dependencies of the members.
+all = ["pytest", "ruff", "ty"]

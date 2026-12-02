@@ -19,3 +19,32 @@ register_toolchains(
     "@rules_zig//zig/target:all",
     "@zig_toolchains//:all",
 )
+
+bazel_dep(name = "rules_python", version = "2.5.1")
+bazel_dep(name = "aspect_rules_py", version = "2.0.0-alpha.10")
+bazel_dep(name = "platforms", version = "1.1.0")  # rules_py's macros select() on @platforms in our BUILD files
+
+# Python interpreter (python-build-standalone, checksums inside rules_python), the version of .python-version.
+python = use_extension("@rules_python//python/extensions:python.bzl", "python")
+python.toolchain(
+    is_default = True,
+    python_version = "3.13",
+)
+
+# Third-party packages: aspect_rules_py reads uv.lock directly. It needs a pyproject.toml with [project] and takes the
+# packages its dependency groups name; the root one is a virtual workspace root, hence tools/uv/pyproject.toml.
+uv = use_extension("@aspect_rules_py//uv:extensions.bzl", "uv")
+uv.declare_hub(hub_name = "pypi")
+uv.project(
+    hub_name = "pypi",
+    lock = "//:uv.lock",
+    pyproject = "//tools/uv:pyproject.toml",
+)
+
+# Workspace members are editable packages in uv.lock, each needs the Bazel target that replaces it.
+uv.override_package(
+    name = "wxmodel",
+    lock = "//:uv.lock",
+    target = "//wxmodel",
+)
+use_repo(uv, "pypi")
