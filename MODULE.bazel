@@ -53,13 +53,13 @@ uv.project(
 uv.override_package(
     name = "admin-api",
     lock = "//:uv.lock",
-    target = "//admin-api:admin_api",
+    target = "//services/admin-api:admin_api",
 )
 
 uv.override_package(
     name = "data-api",
     lock = "//:uv.lock",
-    target = "//data-api:data_api",
+    target = "//services/data-api:data_api",
 )
 
 uv.override_package(
@@ -71,7 +71,7 @@ uv.override_package(
 uv.override_package(
     name = "ingest-api",
     lock = "//:uv.lock",
-    target = "//ingest-api:ingest_api",
+    target = "//services/ingest-api:ingest_api",
 )
 
 uv.override_package(

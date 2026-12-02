@@ -4,7 +4,7 @@ load("//tools/bun:defs.bzl", "web_member")
 web_member(
     checks = ["format", "typecheck", "test"],
     deps = [
-        "//admin-api:openapi.json",
-        "//data-api:openapi.json",
+        "//services/admin-api:openapi.json",
+        "//services/data-api:openapi.json",
     ],
 )

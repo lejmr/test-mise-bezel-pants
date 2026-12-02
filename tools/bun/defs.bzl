@@ -18,7 +18,7 @@ def web_member(deps = [], checks = ["format", "typecheck", "test", "build"]):
     `build` (`bun run build`, dist/ packed into dist.tar).
 
     Args:
-        deps: workspace members (`//web-ui`) and files of other members (`//data-api:openapi.json`) the commands read.
+        deps: workspace members (`//web-ui`) and files of other members (`//services/data-api:openapi.json`) the commands read.
         checks: the member's checks (native.py `checks`).
     """
     member = native.package_name()
