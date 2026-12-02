@@ -30,6 +30,13 @@ int wx_dew_point(double temp_c, double rh_pct, double *out);
    temperature. rh_pct must be in [0, 100]. */
 int wx_heat_index(double temp_c, double rh_pct, double *out);
 
+/* Station pressure reduced to sea level with the standard lapse rate. station_hpa
+   must be positive, temp_c above absolute zero, elevation_m above -500. */
+int wx_sea_level_pressure(double station_hpa, double elevation_m, double temp_c, double *out);
+
+/* Inverse of wx_dew_point. dew_point_c must not exceed temp_c. */
+int wx_relative_humidity(double temp_c, double dew_point_c, double *out);
+
 #ifdef __cplusplus
 }
 #endif
