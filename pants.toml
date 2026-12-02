@@ -1,6 +1,44 @@
 [GLOBAL]
 pants_version = "2.33.2"
-backend_packages = []
+# In-repo plugin: ty as a `check` backend (Pants has none).
+pythonpath = ["%(buildroot)s/pants-plugins"]
+backend_packages = [
+  "pants.backend.python",
+  "pants.backend.python.providers.experimental.python_build_standalone",
+  "pants.backend.experimental.python.lint.ruff.check",
+  "pants.backend.experimental.python.lint.ruff.format",
+  "ty_check",
+]
 
 [cli.alias]
-validate = "lint check test"
+# What native validate runs per member: format, lint, typecheck, test, build.
+validate = "lint check test package"
+
+[source]
+# A member is a directory with a pyproject.toml; `src` (a default pattern) for the src layout.
+marker_filenames = ["pyproject.toml"]
+
+[python]
+interpreter_constraints = ["==3.13.*"]
+enable_resolves = true
+# Like the one shared venv of `uv sync`: tests and tools see every locked package.
+run_against_entire_lockfile = true
+
+[python.resolves]
+# 3rdparty/requirements.txt is exported from uv.lock, see 3rdparty/BUILD.
+python-default = "locks/python-default.lock"
+
+[test]
+# The test runner's output, also when it passes (test counts).
+output = "all"
+
+[pytest]
+# pytest at uv.lock's version, not Pants' default.
+install_from_resolve = "python-default"
+requirements = ["pytest"]
+args = ["-q", "-p", "no:cacheprovider"]
+
+[ruff]
+# uv.lock's version; Pants knows hashes only up to 0.15.
+version = "0.17.6"
+known_versions = ["0.17.6|macos_arm64|72a886253072cd1bb6a5978a33a5a7add848ee315a8b0f1589f164a11c26328d|9496139"]

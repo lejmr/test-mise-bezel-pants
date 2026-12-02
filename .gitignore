@@ -1,1 +1,11 @@
 .pants.d/
+.venv/
+__pycache__/
+*.egg-info/
+.zig-cache/
+zig-out/
+node_modules/
+dist/
+build/
+.pytest_cache/
+.ruff_cache/
