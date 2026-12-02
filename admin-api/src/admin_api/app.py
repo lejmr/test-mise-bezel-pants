@@ -4,7 +4,7 @@ from pydantic import AwareDatetime, BaseModel
 from wxconfig import Settings, load
 from wxdb import Store, StoredFlag
 
-from .corrections import Kind, run_qc
+from .corrections import Kind, propose, run_qc
 
 
 class FlagOut(BaseModel):
@@ -16,6 +16,21 @@ class FlagOut(BaseModel):
 
 class StationFlag(FlagOut):
     station_id: str
+
+
+class CorrectionOut(BaseModel):
+    id: int
+    station_id: str
+    time: AwareDatetime
+    variable: str
+    original: float
+    proposed: float
+    status: str
+
+
+class Proposed(BaseModel):
+    station_id: str
+    proposed: int
 
 
 class QcReport(BaseModel):
@@ -52,6 +67,35 @@ def create_app(store: Store | None = None, settings: Settings | None = None) -> 
                 station_id=f.station_id, time=f.time, variable=f.variable.value, value=f.value, kinds=list(f.kinds)
             )
             for f in app.state.store.flags(station_id)
+        ]
+
+    @app.post("/corrections/propose/{station_id}")
+    def propose_corrections(station_id: str) -> Proposed:
+        """A pending correction for every stored flag of the station that has none pending yet."""
+        store = app.state.store
+        flagged = {(f.time, f.variable) for f in store.flags(station_id)}
+        if not flagged:
+            return Proposed(station_id=station_id, proposed=0)
+        observations = store.observations(station_id)
+        created = sum(
+            store.propose(station_id, p.time, p.variable, p.original, p.proposed)
+            for p in propose(observations, flagged)
+        )
+        return Proposed(station_id=station_id, proposed=created)
+
+    @app.get("/corrections")
+    def corrections(status: str | None = None, station_id: str | None = None) -> list[CorrectionOut]:
+        return [
+            CorrectionOut(
+                id=c.id,
+                station_id=c.station_id,
+                time=c.time,
+                variable=c.variable.value,
+                original=c.original,
+                proposed=c.proposed,
+                status=c.status,
+            )
+            for c in app.state.store.corrections(status, station_id)
         ]
 
     return app
