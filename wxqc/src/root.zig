@@ -6,6 +6,7 @@ const wxcalc = @import("wxcalc");
 pub const flag_step: u8 = 1;
 pub const flag_flatline: u8 = 2;
 pub const flag_spike: u8 = 4;
+pub const flag_range: u8 = 8;
 
 const ok = wxcalc.ok;
 const invalid_argument = wxcalc.invalid_argument;
@@ -84,6 +85,15 @@ pub export fn wxqc_spike(values: [*]const f64, n: usize, half_window: usize, sig
         const sd = @sqrt(sq / @as(f64, @floatFromInt(k - 1)));
         const dev = @abs(values[i] - s.mean);
         if ((sd == 0 and dev > 0) or (sd > 0 and dev > sigma * sd)) flags[i] |= flag_spike;
+    }
+    return ok;
+}
+
+/// Flags a present reading outside [low, high]: plausible physically, but not for this station's climate.
+pub export fn wxqc_range(values: [*]const f64, n: usize, low: f64, high: f64, flags: [*]u8) c_int {
+    if (!(low <= high)) return invalid_argument;
+    for (0..n) |i| {
+        if (!missing(values[i]) and (values[i] < low or values[i] > high)) flags[i] |= flag_range;
     }
     return ok;
 }
@@ -188,4 +198,12 @@ test "spike rejects a zero window, a window above 64 and a non-positive sigma" {
     try testing.expectEqual(invalid_argument, wxqc_spike(&v, 1, 0, 3, &f));
     try testing.expectEqual(invalid_argument, wxqc_spike(&v, 1, 65, 3, &f));
     try testing.expectEqual(invalid_argument, wxqc_spike(&v, 1, 2, 0, &f));
+}
+
+test "readings outside the range are flagged, the limits are inside" {
+    const v = [_]f64{ -41, -40, 20, 45, 45.5, nan };
+    var f: [6]u8 = @splat(0);
+    try testing.expectEqual(ok, wxqc_range(&v, 6, -40, 45, &f));
+    try testing.expectEqualSlices(u8, &.{ flag_range, 0, 0, 0, flag_range, 0 }, &f);
+    try testing.expectEqual(invalid_argument, wxqc_range(&v, 6, 1, 0, &f));
 }

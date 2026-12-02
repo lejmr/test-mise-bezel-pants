@@ -13,6 +13,7 @@ extern "C" {
 #define WXQC_FLAG_STEP 1
 #define WXQC_FLAG_FLATLINE 2
 #define WXQC_FLAG_SPIKE 4
+#define WXQC_FLAG_RANGE 8
 
 /* Flags a change from the previous present reading above max_per_hour scaled to the time between them.
    times_s strictly increasing, max_per_hour > 0. */
@@ -25,6 +26,9 @@ int wxqc_flatline(const double *values, const int64_t *times_s, size_t n, int64_
 /* Flags a reading more than sigma standard deviations from the mean of up to half_window present neighbours
    on each side, itself excluded; needs four neighbours. 0 < half_window <= 64, sigma > 0. */
 int wxqc_spike(const double *values, size_t n, size_t half_window, double sigma, uint8_t *flags);
+
+/* Flags a present reading outside [low, high] (the station's climate). low <= high. */
+int wxqc_range(const double *values, size_t n, double low, double high, uint8_t *flags);
 
 #ifdef __cplusplus
 }

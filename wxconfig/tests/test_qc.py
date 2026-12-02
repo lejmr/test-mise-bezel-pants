@@ -30,3 +30,7 @@ def test_ingest_batch_limit_default_and_override(tmp_path: Path):
     assert load(env={}).ingest.max_batch == 1000
     (tmp_path / "small.conf").write_text("ingest.max-batch = 10\n")
     assert load("small", tmp_path, env={}).ingest.max_batch == 10
+
+
+def test_climatological_range():
+    assert load(env={}).qc.range["temp_c"] == (-40.0, 42.0)
