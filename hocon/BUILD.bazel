@@ -1,5 +1,5 @@
-load("@rules_zig//zig:defs.bzl", "zig_binary", "zig_configure_binary", "zig_configure_test", "zig_library", "zig_test")
-load("//tools/zig:defs.bzl", "zig_fmt_test")
+load("@rules_zig//zig:defs.bzl", "zig_binary", "zig_configure_binary", "zig_configure_test", "zig_library")
+load("//tools/zig:defs.bzl", "zig_build_test", "zig_fmt_test")
 
 # hocon is on Zig 0.16.0 (build.zig.zon): the targets that build go through zig_configure_* with that version, the
 # targets they wrap are manual.
@@ -18,10 +18,19 @@ zig_binary(
     deps = [":lib"],
 )
 
-zig_test(
+# build.zig's `test` step: the unit tests and the end-to-end runs of the binary on tests/ (expected output, exit code,
+# environment), which have no rules_zig equivalent. The unit tests read conformance/ and tests/ too.
+zig_build_test(
     name = "test_manual",
+    srcs = glob(
+        ["**"],
+        exclude = [
+            "BUILD.bazel",
+            ".zig-cache/**",
+            "zig-out/**",
+        ],
+    ),
     tags = ["manual"],
-    deps = [":lib"],
 )
 
 zig_fmt_test(
