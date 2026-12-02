@@ -1,8 +1,8 @@
 import { expect, test } from "bun:test";
-import type { StationFlag } from "@wx/client";
+import type { QueueItem, StationFlag } from "@wx/client";
 import { parseRoute } from "./route.ts";
 import { session } from "./session.ts";
-import { flagTable, loginForm, stationAdmin, stationTable } from "./views.ts";
+import { flagTable, loginForm, queueTable, stationAdmin, stationTable } from "./views.ts";
 
 test("login form, with an escaped error", () => {
   expect(loginForm()).toContain('type="password"');
@@ -52,4 +52,28 @@ test("station admin page with a QC report", () => {
 test("routes", () => {
   expect(parseRoute("#/station/praha")).toEqual({ page: "station", id: "praha" });
   expect(parseRoute("#/")).toEqual({ page: "stations" });
+});
+
+const item: QueueItem = {
+  id: 3,
+  station_id: "praha",
+  time: "2026-11-01T05:00:00Z",
+  variable: "temp_c",
+  original: 25,
+  proposed: 5.1,
+  status: "pending",
+  kinds: ["spike", "step"],
+  severity: 2019.9,
+};
+
+test("queue shows the measured and the proposed value", () => {
+  const html = queueTable([item]);
+  expect(html).toContain('<td class="num">25.0 °C</td><td class="num">5.1 °C</td>');
+  expect(queueTable([])).toContain("Žádné korekce ke schválení");
+});
+
+test("station admin page offers proposals and shows the queue", () => {
+  const html = stationAdmin(praha, [], null, [item]);
+  expect(html).toContain('data-action="propose" data-station="praha"');
+  expect(html).toContain("5.1 °C");
 });
