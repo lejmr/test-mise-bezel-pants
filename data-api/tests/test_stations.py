@@ -15,3 +15,9 @@ def test_cors_allows_the_configured_origin_only(client):
     assert ok.headers["access-control-allow-origin"] == "http://localhost:5173"
     other = client.get("/stations", headers={"origin": "http://evil.example"})
     assert "access-control-allow-origin" not in other.headers
+
+
+def test_list_says_how_much_each_station_delivered(client):
+    by_id = {s["id"]: s for s in client.get("/stations").json()}
+    assert (by_id["praha"]["values"], by_id["praha"]["newest"]) == (144, "2026-11-01T23:40:00Z")
+    assert (by_id["brno"]["values"], by_id["brno"]["newest"]) == (0, None)

@@ -1,12 +1,21 @@
 import { expect, test } from "bun:test";
 import { failure, periodLinks, qualityBadge, stationList, stationPage, stepLinks } from "./views.ts";
 
-const praha = { id: "praha", name: "Praha-Libuš", latitude: 50, longitude: 14.4, elevation_m: 302 };
+const praha = {
+  id: "praha",
+  name: "Praha-Libuš",
+  latitude: 50,
+  longitude: 14.4,
+  elevation_m: 302,
+  values: 3,
+  newest: "2026-11-01T10:00:00Z",
+};
 
 test("each station links to its page", () => {
   const html = stationList([praha]);
   expect(html).toContain('<a href="#/station/praha">Praha-Libuš</a>');
   expect(html).toContain("302 m");
+  expect(html).toContain("<td>1. 11. 11:00</td>");
 });
 
 test("no stations", () => {
