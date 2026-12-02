@@ -1,7 +1,10 @@
 load("//tools/bun:defs.bzl", "web_member")
 
-# a library without a build; `typecheck` generates src/generated/ from the API's openapi.json first (`bun run gen`)
+# a library without a build; `typecheck` generates src/generated/ from the APIs' openapi.json first (`bun run gen`)
 web_member(
     checks = ["format", "typecheck", "test"],
-    deps = ["//data-api:openapi.json"],
+    deps = [
+        "//admin-api:openapi.json",
+        "//data-api:openapi.json",
+    ],
 )

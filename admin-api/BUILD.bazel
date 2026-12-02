@@ -1,5 +1,7 @@
 load("//tools/py:defs.bzl", "py_member")
 
+exports_files(["openapi.json"])  # web-client generates its types from it
+
 # hatch_build.py copies libwxqc (`zig build -Doptimize=ReleaseFast` in wxqc) into the package, ctypes loads it there.
 genrule(
     name = "libwxqc",

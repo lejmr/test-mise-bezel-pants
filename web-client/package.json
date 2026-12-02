@@ -6,7 +6,7 @@
     ".": "./src/index.ts"
   },
   "scripts": {
-    "gen": "openapi-typescript ../data-api/openapi.json -o src/generated/data.d.ts",
+    "gen": "openapi-typescript ../data-api/openapi.json -o src/generated/data.d.ts && openapi-typescript ../admin-api/openapi.json -o src/generated/admin.d.ts",
     "typecheck": "bun run gen && tsc --noEmit"
   }
 }
