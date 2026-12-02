@@ -88,3 +88,7 @@ checks = ["format", "lint", "typecheck", "test"]
 [members.wxcorrect]
 kind = "python"
 deps = ["wxconfig", "wxmodel", "wxqc", "wxtransform"]
+
+[members.cli]
+kind = "python"
+deps = ["wxconfig", "wxmodel", "wxstore", "wxtransform"]

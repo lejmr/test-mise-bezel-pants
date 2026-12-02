@@ -1,0 +1,53 @@
+import argparse
+import sys
+from collections.abc import Sequence
+from datetime import UTC, datetime, timedelta
+from typing import TextIO
+
+from wxconfig import load
+from wxmodel import Variable
+from wxstore import Store
+from wxtransform import daily
+
+
+def stations(store: Store, out: TextIO) -> int:
+    counts = store.counts()
+    for s in store.stations():
+        values, newest = counts.get(s.id, (0, None))
+        when = newest.strftime("%Y-%m-%d %H:%M") if newest else "-"
+        print(f"{s.id}\t{s.name}\t{values}\t{when}", file=out)
+    return 0
+
+
+def summary(store: Store, station_id: str, days: int, out: TextIO, now: datetime) -> int:
+    if station_id not in {s.id for s in store.stations()}:
+        print(f"unknown station {station_id}", file=sys.stderr)
+        return 2
+    start = (now - timedelta(days=days)).replace(hour=0, minute=0, second=0, microsecond=0)
+    for stat in daily(store.observations(station_id, start, corrected=True)):
+        unit = stat.variable.unit
+        total = f"\ttotal {stat.total:.1f} {unit}" if stat.variable is Variable.PRECIPITATION else ""
+        line = f"{stat.day}\t{stat.variable.value}\t{stat.minimum:.1f}\t{stat.maximum:.1f}\t{stat.mean:.1f} {unit}"
+        print(line + total, file=out)
+    return 0
+
+
+def main(argv: Sequence[str] | None = None, out: TextIO = sys.stdout, now: datetime | None = None) -> int:
+    parser = argparse.ArgumentParser(prog="wx")
+    commands = parser.add_subparsers(dest="command", required=True)
+    commands.add_parser("stations", help="stations with their newest observation")
+    s = commands.add_parser("summary", help="daily min, max and mean of a station")
+    s.add_argument("station")
+    s.add_argument("--days", type=int, default=7)
+    args = parser.parse_args(argv)
+    store = Store.open(load().database)
+    try:
+        if args.command == "stations":
+            return stations(store, out)
+        return summary(store, args.station, args.days, out, now or datetime.now(UTC))
+    finally:
+        store.close()
+
+
+if __name__ == "__main__":
+    sys.exit(main())
