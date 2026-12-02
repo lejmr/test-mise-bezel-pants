@@ -6,6 +6,7 @@ py_member(
     version = "0.1.0",
     deps = [
         "//wxconfig",
+        "//wxcorrect",
         "//wxmodel",
         "//wxstore",
         "//wxtransform",
