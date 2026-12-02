@@ -1,0 +1,8 @@
+load("//tools/py:defs.bzl", "py_member")
+
+py_member(
+    name = "wxconfig",
+    data = ["src/wxconfig/defaults.conf"],  # read next to settings.py
+    version = "0.1.0",
+    deps = ["//hocon-py:zig_hocon"],
+)
