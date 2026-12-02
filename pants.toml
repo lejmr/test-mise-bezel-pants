@@ -2,11 +2,13 @@
 pants_version = "2.33.2"
 # In-repo plugin: ty as a `check` backend (Pants has none).
 pythonpath = ["%(buildroot)s/pants-plugins"]
+build_file_prelude_globs = ["tools/macros.py"]
 backend_packages = [
   "pants.backend.python",
   "pants.backend.python.providers.experimental.python_build_standalone",
   "pants.backend.experimental.python.lint.ruff.check",
   "pants.backend.experimental.python.lint.ruff.format",
+  "pants.backend.shell",
   "ty_check",
 ]
 
