@@ -50,12 +50,19 @@ def python_member(src_layout=True, sources=(), dist=None, typecheck=True, test_d
     """A uv workspace member: its tests (tests/, pytest's default names), other .py files outside src/ (`sources`), and
     its wheel, built by its own build backend from pyproject.toml (`pants package`, like `uv build --wheel`). A src
     layout has its own BUILD in src/: Pants takes a target's source root from the directory of its BUILD file."""
-    files(name="project", sources=["pyproject.toml", "README.md"])
+    files(name="project", sources=["pyproject.toml", "README.md", "LICENSE*"])
     lib = [f"{build_file_dir()}/src"] if src_layout else []
     if sources:
         python_sources(name="src", sources=[*sources, *(f"!{t}" for t in TESTS)], skip_ty=not typecheck)
         lib.append(":src")
-    python_tests(name="tests", sources=list(TESTS), dependencies=list(test_dependencies), skip_ty=not typecheck)
+    python_tests(
+        name="tests",
+        sources=list(TESTS),
+        dependencies=[":project", "//tools:member_cwd", *test_dependencies],
+        # One pytest run for many files, as natively (a file whose tests all skip at import alone exits 5)
+        batch_compatibility_tag=str(build_file_dir()),
+        skip_ty=not typecheck,
+    )
     python_distribution(
         name="dist",
         dependencies=[":project", *lib],

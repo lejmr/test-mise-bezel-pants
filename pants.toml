@@ -1,6 +1,6 @@
 [GLOBAL]
 pants_version = "2.33.2"
-# In-repo plugin: ty as a `check` backend (Pants has none).
+# In-repo plugins: ty as a `check` backend (Pants has none), a Pants TOML parsing bug worked around.
 pythonpath = ["%(buildroot)s/pants-plugins"]
 build_file_prelude_globs = ["tools/macros.py"]
 backend_packages = [
@@ -10,6 +10,7 @@ backend_packages = [
   "pants.backend.experimental.python.lint.ruff.format",
   "pants.backend.shell",
   "ty_check",
+  "pep735",
 ]
 
 [cli.alias]
@@ -19,6 +20,7 @@ validate = "lint check test package"
 [source]
 # A member is a directory with a pyproject.toml; `src` (a default pattern) for the src layout.
 marker_filenames = ["pyproject.toml"]
+root_patterns = ["src", "/tools"]
 
 [python]
 interpreter_constraints = ["==3.13.*"]
@@ -38,13 +40,13 @@ output = "all"
 # pytest at uv.lock's version, not Pants' default.
 install_from_resolve = "python-default"
 requirements = ["pytest"]
-args = ["-q", "-p", "no:cacheprovider"]
+args = ["-q", "-p", "no:cacheprovider", "-p", "member_cwd"]
 
 [ruff]
 # uv.lock's version; Pants knows hashes only up to 0.15.
 version = "0.17.6"
 known_versions = ["0.17.6|macos_arm64|72a886253072cd1bb6a5978a33a5a7add848ee315a8b0f1589f164a11c26328d|9496139"]
-# ruff tells first-party code by the directories it finds (src = ["*/src"]), but a Pants sandbox holds only one batch
-# of files: a test file without its package beside it sees it as third-party (I001). Every member's top-level package
-# (src layout), as natively.
-args = ['--config=lint.isort.known-first-party=[\"wxmodel\",\"wxunits\"]']
+# ruff tells first-party code by the directories it finds (src = ["*/src"], fastapi's "."), but a Pants sandbox holds
+# only one batch of files: a test file without its package beside it sees it as third-party (I001). Every member's
+# top-level package (src layout) and fastapi's docs_src and tests, as natively.
+args = ['--config=lint.isort.known-first-party=[\"docs_src\",\"tests\",\"wxmodel\",\"wxunits\"]']
