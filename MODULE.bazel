@@ -56,6 +56,12 @@ uv.override_package(
 )
 
 uv.override_package(
+    name = "ingest-api",
+    lock = "//:uv.lock",
+    target = "//ingest-api:ingest_api",
+)
+
+uv.override_package(
     name = "wxconfig",
     lock = "//:uv.lock",
     target = "//wxconfig",

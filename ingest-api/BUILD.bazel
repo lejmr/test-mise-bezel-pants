@@ -1,0 +1,15 @@
+load("//tools/py:defs.bzl", "py_member")
+
+py_member(
+    name = "ingest_api",
+    test_data = ["openapi.json"],  # test_openapi.py compares the committed schema with the app's
+    test_deps = ["@pypi//httpx"],  # fastapi's TestClient
+    version = "0.1.0",
+    deps = [
+        "//fastapi",
+        "//wxconfig",
+        "//wxdb",
+        "//wxmodel",
+        "@pypi//uvicorn",
+    ],
+)
