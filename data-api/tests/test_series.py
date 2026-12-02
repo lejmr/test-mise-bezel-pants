@@ -11,7 +11,8 @@ def test_whole_series_without_a_range(client):
 
 
 def test_station_without_data_has_an_empty_series(client):
-    assert client.get("/stations/brno/series").json() == {"station_id": "brno", "points": []}
+    body = client.get("/stations/brno/series").json()
+    assert (body["points"], body["total"]) == ([], 0)
 
 
 def test_end_before_start_is_422(client):
@@ -30,3 +31,12 @@ def test_points_carry_dew_point_and_heat_index(client):
     assert point["temp_c"] == 0.0
     assert abs(point["dew_point_c"] - (-3.0)) < 0.2
     assert point["heat_index_c"] == 0.0
+
+
+def test_pages_cover_the_series_once(client):
+    seen = []
+    for offset in range(0, 72, 30):
+        page = client.get("/stations/praha/series", params={"offset": offset, "limit": 30}).json()
+        assert page["total"] == 72
+        seen += [p["time"] for p in page["points"]]
+    assert len(seen) == len(set(seen)) == 72
