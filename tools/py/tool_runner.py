@@ -31,8 +31,11 @@ def main() -> int:
     shutil.copy(here / "pyproject.toml", root)
     for entry in map(Path, map(os.path.abspath, sys.path)):
         if entry.name == "src" and entry.is_relative_to(here):
-            shutil.copytree(entry, root / entry.relative_to(here), dirs_exist_ok=True)
-    shutil.copytree(here / member, root / member, dirs_exist_ok=True, ignore=shutil.ignore_patterns("._*.venv"))
+            shutil.copytree(entry, root / entry.relative_to(here), dirs_exist_ok=True, copy_function=shutil.copyfile)
+    # copyfile, not copy2: a read-only output (a native library) copied twice, as a src dir and in the member, would
+    # not be writable the second time
+    shutil.copytree(here / member, root / member, dirs_exist_ok=True, ignore=shutil.ignore_patterns("._*.venv"),
+                    copy_function=shutil.copyfile)
     cmd = [str(binary), *args]
     if tool == "ty":
         # The venv's import paths of the member point into the runfiles, natively they are the checked files (editable

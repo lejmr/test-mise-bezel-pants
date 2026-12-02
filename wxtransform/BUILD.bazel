@@ -1,0 +1,17 @@
+load("//tools/py:defs.bzl", "py_member")
+
+# hatch_build.py copies libwxcalc (`zig build -Doptimize=ReleaseFast` in wxcalc) into the package, ctypes loads it there.
+genrule(
+    name = "libwxcalc",
+    srcs = ["//wxcalc:release"],
+    outs = ["src/wxtransform/_lib/libwxcalc.dylib"],
+    cmd = "cp $< $@",
+)
+
+py_member(
+    name = "wxtransform",
+    data = [":libwxcalc"],
+    platform = "macosx_11_0_arm64",
+    version = "0.1.0",
+    deps = ["//wxmodel"],
+)

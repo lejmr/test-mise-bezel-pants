@@ -68,6 +68,12 @@ uv.override_package(
 )
 
 uv.override_package(
+    name = "wxtransform",
+    lock = "//:uv.lock",
+    target = "//wxtransform",
+)
+
+uv.override_package(
     name = "wxunits",
     lock = "//:uv.lock",
     target = "//wxunits",
