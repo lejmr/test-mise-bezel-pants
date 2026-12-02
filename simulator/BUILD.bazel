@@ -1,0 +1,7 @@
+load("//tools/py:defs.bzl", "py_member")
+
+py_member(
+    name = "simulator",
+    version = "0.1.0",
+    deps = ["//wxmodel"],
+)

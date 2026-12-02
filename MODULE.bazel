@@ -75,6 +75,12 @@ uv.override_package(
 )
 
 uv.override_package(
+    name = "simulator",
+    lock = "//:uv.lock",
+    target = "//simulator",
+)
+
+uv.override_package(
     name = "wxconfig",
     lock = "//:uv.lock",
     target = "//wxconfig",
