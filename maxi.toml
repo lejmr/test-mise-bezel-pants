@@ -54,7 +54,7 @@ deps = ["fastapi", "wxconfig", "wxdb", "wxmodel", "wxtransform"]
 
 [members.admin-api]
 kind = "python"
-deps = ["fastapi", "wxconfig", "wxdb", "wxmodel", "wxqc", "wxtransform"]
+deps = ["fastapi", "wxconfig", "wxcorrect", "wxdb", "wxmodel"]
 
 [members.web-ui]
 kind = "web"
@@ -83,3 +83,7 @@ kind = "python"
 deps = ["admin-api", "data-api", "ingest-api", "simulator", "wxconfig", "wxdb"]
 # tests only, nothing to build
 checks = ["format", "lint", "typecheck", "test"]
+
+[members.wxcorrect]
+kind = "python"
+deps = ["wxconfig", "wxmodel", "wxqc", "wxtransform"]

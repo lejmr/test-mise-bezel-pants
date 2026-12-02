@@ -1,5 +1,5 @@
-from admin_api.corrections import Kind, run_qc
 from wxconfig import load
+from wxcorrect import Kind, run_qc
 from wxmodel import Variable
 
 from .conftest import hourly
