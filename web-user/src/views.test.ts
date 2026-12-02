@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { failure, stationList } from "./views.ts";
+import { failure, stationList, stationPage } from "./views.ts";
 
 const praha = { id: "praha", name: "Praha-Libuš", latitude: 50, longitude: 14.4, elevation_m: 302 };
 
@@ -15,4 +15,27 @@ test("no stations", () => {
 
 test("failure is escaped", () => {
   expect(failure("<x>")).toContain("&#60;x&#62;");
+});
+
+const point = {
+  time: "2026-11-01T10:00:00Z",
+  temp_c: 4.5,
+  humidity_pct: 81,
+  wind_ms: null,
+  precip_mm: null,
+  dew_point_c: 1.5,
+  heat_index_c: 4.5,
+  corrected: [],
+};
+
+test("station page shows the latest values and a chart", () => {
+  const html = stationPage(praha, [point], point);
+  expect(html).toContain("<h1>Praha-Libuš</h1>");
+  expect(html).toContain("<dt>Rosný bod</dt><dd>1.5 °C</dd>");
+  expect(html).toContain("<dt>Vítr</dt><dd>–</dd>");
+  expect(html).toContain("<svg");
+});
+
+test("station without data", () => {
+  expect(stationPage(praha, [], null)).toContain("Zatím žádná měření.");
 });
