@@ -131,7 +131,8 @@
         "enum": [
           "step",
           "flatline",
-          "spike"
+          "spike",
+          "range"
         ],
         "title": "Kind",
         "type": "string"

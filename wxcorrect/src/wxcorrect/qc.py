@@ -15,9 +15,10 @@ class Kind(StrEnum):
     STEP = "step"
     FLATLINE = "flatline"
     SPIKE = "spike"
+    RANGE = "range"
 
 
-_BITS = {Kind.STEP: _wxqc.STEP, Kind.FLATLINE: _wxqc.FLATLINE, Kind.SPIKE: _wxqc.SPIKE}
+_BITS = {Kind.STEP: _wxqc.STEP, Kind.FLATLINE: _wxqc.FLATLINE, Kind.SPIKE: _wxqc.SPIKE, Kind.RANGE: _wxqc.RANGE}
 SPIKE_HALF_WINDOW = 6
 
 
@@ -47,6 +48,7 @@ def run_qc(observations: Sequence[Observation], settings: QcSettings) -> list[Fl
         series = _wxqc.Series(values, times)
         series.step(settings.max_step_per_hour[variable.value])
         series.spike(SPIKE_HALF_WINDOW, settings.spike_sigma)
+        series.range(*settings.range[variable.value])
         if variable is not Variable.PRECIPITATION:
             series.flatline(int(settings.flatline_after.total_seconds()))
         for i, bits in enumerate(series.flags):

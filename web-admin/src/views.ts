@@ -17,7 +17,12 @@ export function stationTable(stations: Station[]): string {
   ])}<p><button data-action="logout">Odhlásit</button></p>`;
 }
 
-const KIND_LABEL: Record<string, string> = { step: "skok", spike: "špička", flatline: "zamrzlé čidlo" };
+const KIND_LABEL: Record<string, string> = {
+  step: "skok",
+  spike: "špička",
+  flatline: "zamrzlé čidlo",
+  range: "mimo klima stanice",
+};
 
 export function flagTable(flags: StationFlag[]): string {
   return table(
