@@ -1,0 +1,26 @@
+load("//tools/py:defs.bzl", "py_member")
+
+# hatch_build.py copies libwxqc (`zig build -Doptimize=ReleaseFast` in wxqc) into the package, ctypes loads it there.
+genrule(
+    name = "libwxqc",
+    srcs = ["//wxqc:release"],
+    outs = ["src/admin_api/corrections/_lib/libwxqc.dylib"],
+    cmd = "cp $< $@",
+)
+
+py_member(
+    name = "admin_api",
+    data = [":libwxqc"],
+    platform = "macosx_11_0_arm64",
+    test_data = ["openapi.json"],  # test_openapi.py compares the committed schema with the app's
+    test_deps = ["@pypi//httpx"],  # fastapi's TestClient
+    version = "0.1.0",
+    deps = [
+        "//fastapi",
+        "//wxconfig",
+        "//wxdb",
+        "//wxmodel",
+        "//wxtransform",
+        "@pypi//uvicorn",
+    ],
+)

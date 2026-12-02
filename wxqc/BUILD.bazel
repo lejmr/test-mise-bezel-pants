@@ -14,6 +14,7 @@ zig_configure(
     name = "release",
     actual = ":wxqc",
     mode = "release_fast",
+    visibility = ["//visibility:public"],
 )
 
 zig_test(
