@@ -12,14 +12,16 @@ async function render(): Promise<void> {
       app.innerHTML = stationList(await api.stations());
       return;
     }
-    const [station, page, latest] = await Promise.all([
+    const [station, points, latest] = await Promise.all([
       api.station(route.id),
-      api.series(route.id, { limit: 5000 }),
+      route.step
+        ? api.resampled(route.id, route.step).then((s) => s.points)
+        : api.series(route.id, { limit: 5000 }).then((p) => p.points),
       api
         .latest(route.id)
         .catch((e: unknown) => (e instanceof ApiError && e.status === 404 ? null : Promise.reject(e))),
     ]);
-    app.innerHTML = stationPage(station, page.points, latest);
+    app.innerHTML = stationPage(station, points, latest, route.step);
   } catch (error) {
     app.innerHTML = failure(String(error));
   }
