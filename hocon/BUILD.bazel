@@ -14,11 +14,28 @@ zig_library(
     tags = ["manual"],
 )
 
+# build.zig's `b.addOptions()` for the CLI: `@import("options")` with `schema = true` (the wheel's CLI has false).
+genrule(
+    name = "options_zig",
+    outs = ["options.zig"],
+    cmd = "echo 'pub const schema = true;' > $@",
+)
+
+zig_library(
+    name = "options",
+    import_name = "options",
+    main = ":options_zig",
+    tags = ["manual"],
+)
+
 zig_binary(
     name = "cli",
     main = "src/main.zig",
     tags = ["manual"],
-    deps = [":lib"],
+    deps = [
+        ":lib",
+        ":options",
+    ],
 )
 
 # libhocon, the C API of c/hocon.h

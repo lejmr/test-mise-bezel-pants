@@ -1,6 +1,6 @@
 <img src="https://raw.githubusercontent.com/lejmr/zig-hocon/main/docs/brand/zig-Hocon-badge-master-1650x500.png" width="600" alt="zig-hocon">
 
-Read [HOCON](https://github.com/lightbend/config/blob/main/HOCON.md) config files in Python, to the spec. Fast, because the parser is written in Zig. Familiar, because the API is pyhocon's.
+Read [HOCON](https://github.com/lightbend/config/blob/main/HOCON.md) config files in Python, to the spec. Fast, because the parser is written in Zig.
 
 HOCON is JSON made for people: comments, no quotes needed, units like `30s` and `512MiB`, files that include other files, later settings that merge over earlier ones, and values taken from other keys or from environment variables. One base file, one small file per environment on top.
 
@@ -15,11 +15,11 @@ cache = 512MiB
 retention = 3 months
 debug = false
 ratio = 0.75
-include "prod.conf"
 ```
 
 ```hocon
 # prod.conf
+include "app.conf"
 db.host = db.example.org
 db.pool = ${?DB_POOL}   # only when DB_POOL is set
 ```
@@ -27,27 +27,29 @@ db.pool = ${?DB_POOL}   # only when DB_POOL is set
 ```python
 from zig_hocon import ConfigFactory
 
-conf = ConfigFactory.parse_file("app.conf")
+conf = ConfigFactory.parse_file("prod.conf")
 conf.get_string("db.host")   # "db.example.org"
 conf.get_int("db.pool")      # 4, or $DB_POOL when it is set
 ```
 
-The rest of this page reads these two files.
+The rest of this page reads these two files. **Variables go last.** A later setting hides an earlier one, a `${?…}` too: `workers = ${?WORKERS}` in `app.conf` under `workers = 8` in `prod.conf` is 8 whatever `WORKERS` says. Put what the environment overrides where nothing comes after it, as `prod.conf` here does with `${?DB_POOL}`, or in a file every environment includes last.
 
 ## Why zig-hocon
 
-- **Correct.** Passes all 552 tests in the [conformance suite](https://htmlpreview.github.io/?https://github.com/lejmr/zig-hocon/blob/main/conformance/report.html), one test for each sentence of the spec.
+- **Correct.** Passes all 588 tests in the [conformance suite](https://htmlpreview.github.io/?https://github.com/lejmr/zig-hocon/blob/main/conformance/report.html): each checks one sentence of the spec, and together they cover 276 of its 290 rules.
 - **Fast.** Orders of magnitude faster than what Python usually has.\*
 - **Clear errors.** File, line, column, and a caret under the mistake.
 - **No dependencies.** A thin ctypes layer over one bundled library.
 
-\* A 6 KB config in 1 ms, a 10 MB one in 0.3 s, on an Apple M4 Pro.
+\* A 1 MB config with substitutions in 13 ms, a 10 MB one in 0.14 s, on an Apple M4 Pro: [BENCHMARK.md](https://github.com/lejmr/zig-hocon/blob/main/python/BENCHMARK.md).
 
 ## Install
 
 ```sh
 pip install zig-hocon
 ```
+
+It puts two commands on the path: [`hocon`](#the-hocon-command), the command line tool of zig-hocon built for your platform, and `zig-hocon-migrate`, the check of what changes from pyhocon ([Coming from pyhocon](#coming-from-pyhocon)).
 
 One wheel per platform, for every Python from 3.10 on, free-threaded builds and PyPy included: macOS (arm64, x86_64), Linux (x86_64, aarch64; glibc 2.17+ and musl) and Windows (x86_64). The import name is `zig_hocon`. Anywhere else, build it from source (below).
 
@@ -58,13 +60,13 @@ Beta: the API can still change before 1.0. BSD-3-Clause.
 ```python
 from zig_hocon import ConfigFactory, KEEP
 
-conf = ConfigFactory.parse_file("app.conf")                       # DB_POOL from os.environ
-conf = ConfigFactory.parse_file("app.conf", env={"DB_POOL": "8"}) # from a dict
-conf = ConfigFactory.parse_file("app.conf", env=None)             # no variables: pool stays 4
-conf = ConfigFactory.parse_file("app.conf", env=KEEP)             # ${?DB_POOL} kept, for later
-conf = ConfigFactory.parse_file("app.conf", resolve=False)        # every ${…} as written
-conf = ConfigFactory.parse_file("app.conf", http_timeout=5)       # an http(s) include waits 5 s, not 30
-conf = ConfigFactory.parse_string('include "app.conf"', basedir=".")  # text, includes from basedir
+conf = ConfigFactory.parse_file("prod.conf")                       # DB_POOL from os.environ
+conf = ConfigFactory.parse_file("prod.conf", env={"DB_POOL": "8"}) # from a dict
+conf = ConfigFactory.parse_file("prod.conf", env=None)             # no variables: pool stays 4
+conf = ConfigFactory.parse_file("prod.conf", env=KEEP)             # ${?DB_POOL} kept, for to_hocon(); a getter there is Unresolved
+conf = ConfigFactory.parse_file("prod.conf", resolve=False)        # every ${…} as written
+conf = ConfigFactory.parse_file("prod.conf", http_timeout=5)       # an http(s) include waits 5 s, not 30
+conf = ConfigFactory.parse_string('include "prod.conf"', basedir=".")  # text, includes from basedir
 
 conf.get_string("db.host")      # "db.example.org"
 conf.get_int("db.pool")         # 4
@@ -72,7 +74,7 @@ conf.get_float("ratio")         # 0.75
 conf.get_bool("debug")          # False: true/yes/on, false/no/off
 conf.get_duration("timeout")    # timedelta(seconds=30)
 conf.get_bytes("cache")         # 536870912: "512MB" counts by 1000, "512MiB" by 1024
-conf.get_period("retention")    # {"years": 0, "months": 3, "days": 0}: a timedelta has no months
+conf.get_period("retention")    # Period(years=0, months=3, days=0): a timedelta has no months
 conf.get_config("db")           # the object at db, read the same way
 conf.get_int("db.size", default=10)  # 10: nothing at db.size
 
@@ -97,28 +99,100 @@ A path is written as in the file: `db.host`, `a."b.c"`. A getter's default is it
 ```python
 from pathlib import Path
 
-Path("deploy.conf").write_text(ConfigFactory.parse_file("app.conf", env=KEEP).to_hocon())
+Path("deploy.conf").write_text(ConfigFactory.parse_file("prod.conf", env=KEEP).to_hocon())
 ```
 
-**Durations and sizes** have helpers with the same rules as the getters: `zig_hocon.parse_duration("30s")` gives a `timedelta`, `zig_hocon.parse_bytes("512MiB")` an int.
+**Durations, periods and sizes** have helpers with the same rules as the getters: `zig_hocon.parse_duration("30s")` gives a `timedelta`, `zig_hocon.parse_period("3 months")` a `Period` as `get_period` does, `zig_hocon.parse_bytes("512MiB")` an int; `zig_hocon.parse_int` and `zig_hocon.parse_bool` read a number and a boolean as `get_int` and `get_bool` do ([Strict, as the Zig side reads it](#into-a-model)). A duration is nanoseconds in an int64, as in C: a `timedelta` to the microsecond, rounded half to even (`1500ns` is 2 µs, where Zig keeps 1500 ns), of up to 292 years; a longer one is a `ConfigWrongTypeException` named `Overflow`.
 
-**From the shell**, `python -m zig_hocon [--json] [--env=process|none|keep] app.conf` prints the file resolved.
+**From the shell**, [`hocon`](#the-hocon-command) prints the file resolved, and more; `python -m zig_hocon [--json] [--env=process|none|keep] prod.conf` does the first through the package.
+
+## The hocon command
+
+`pip install zig-hocon` puts `hocon` on the path: the same tool as a release of zig-hocon has, built for your platform. It prints a file resolved, as HOCON or with `--json` as JSON:
+
+```sh
+$ hocon --json prod.conf
+{"db":{"host":"db.example.org","pool":4},"timeout":"30s","cache":"512MiB","retention":"3 months","debug":false,"ratio":0.75}
+```
+
+A `${…}` the file does not answer reads the environment; `--env=none` reads none. `--env-file=prod.env` puts the `KEY=value` lines of a file over it, as docker compose and python-dotenv read them; a file written for a shell's `source`, with `export` and quotes, works as it is. A later file goes over an earlier one, and with `--env=none` they are all there is: `hocon check --env=none --env-file=prod.env prod.conf` checks a deployment against its own variables and nothing from your shell.
+
+```sh
+# prod.env
+DB_HOST=db.internal
+DB_POOL=16
+# a line written for `source` reads the same
+export LOG_LEVEL="warn"
+```
+
+`--env=keep` writes the one file to deploy: includes and overrides worked out, the variables left for the server:
+
+```sh
+$ hocon --env=keep prod.conf > deploy.conf
+$ cat deploy.conf
+db {
+  host = db.example.org
+  pool = 4
+  pool = ${?DB_POOL}
+}
+timeout = 30s
+cache = 512MiB
+retention = 3 months
+debug = false
+ratio = 0.75
+```
+
+**get** prints one value, for a shell script:
+
+```sh
+$ hocon get db.host prod.conf
+db.example.org
+$ hocon get db --json prod.conf
+{"host":"db.example.org","pool":4}
+```
+
+**diff** compares two files as they resolve, path by path (`~ path: old → new`, `+` and `-`), and exits 0 when they say the same, as the deploy file does, 1 when they differ and 2 when one cannot be read:
+
+```sh
+$ hocon diff prod.conf deploy.conf; echo $?
+0
+```
+
+**check** reads each file and says which fail and where, for CI:
+
+```sh
+$ hocon check prod.conf staging.conf
+prod.conf: ok
+staging.conf:2:11: error: Unresolved
+db.host = ${DB_HOST}
+          ^
+1 of 2 failed
+```
+
+Each exits 1 when something is wrong (`diff` 2, as 1 is a difference), with the place on stderr; `hocon` alone lists the commands and their flags. (The `hocon` of a release also has `check --schema`, which reads a file into a Zig struct; it needs zig, and the wheel's leaves it out.)
 
 ## Coming from pyhocon
 
-Change the import: `ConfigFactory`, the getters and the exception names are the same. What reads differently:
+Moving over is a rewrite of the code that works with the tree, not a change of import. What carries over: `ConfigFactory.parse_file` and `parse_string`, the typed getters (`get_string`, `get_int`, `get_float`, `get_bool`, `get_config`) and the exception names. What does not:
 
-- **The tree is not a dict.** `conf["db"]["host"]` and `json.dumps(conf)` fail; take `conf.as_dict()` first. `as_plain_ordered_dict()` is `as_dict()`.
-- **Fewer methods.** `get`, `get_list`, `with_fallback` and `put` are not there: a typed getter, an `include`, or the dict does the job.
+- **The tree is not a dict**, and `get`, `get_list`, `with_fallback` and `put` are not there: a typed getter, `conf.as_dict()` or an include does the job.
+- **A list has no getters.** Read it through your model (`list[str]`), which checks the type as `get_list` did; `conf.as_dict()` gives whatever is there, a string from the environment too.
 - **Durations stay text.** `30s` is `"30s"` in `as_dict()` until a getter or a model reads it.
-- **Strict syntax.** Input pyhocon quietly accepted, such as `a..b = 1` or `a = b:c`, is an error with its line and column.
-- **No `include package(...)`.** It is pyhocon's own; include by path.
+- **`+=` appends one element.** `x += [a]`, the form pyhocon takes, adds the list `[a]` as one element; `x = ${x} [a]` extends it.
+- **Values from the environment are text**, read as numbers and booleans only as written: `08` or `True` stop `get_int` and `get_bool`. Check your secret store first.
+- **Strict syntax**, and no `include package(...)`.
 
-The [migration guide](https://github.com/lejmr/zig-hocon/blob/main/python/MIGRATING.md) has every difference, with what to write instead.
+`zig-hocon-migrate`, which pip installs with zig-hocon, reads your configs with pyhocon and with zig-hocon and shows what differs:
+
+```sh
+zig-hocon-migrate conf/prod.conf --env-file env/prod.env
+```
+
+[MIGRATING.md](https://github.com/lejmr/zig-hocon/blob/main/python/MIGRATING.md) has every difference, what to write instead, and how to run the check for each deployment in CI.
 
 ## Into a model
 
-The package hands over a dict (`as_dict()`) or JSON bytes (`to_json()`); a model library does the checking. The same `app.conf` into the three usual ones.
+The package hands over a dict (`as_dict()`) or JSON bytes (`to_json()`); a model library does the checking. The same `prod.conf` into the three usual ones.
 
 **pydantic** reads the dict. A duration is text in the file, `"30s"`, so a `BeforeValidator` turns it into a `timedelta` first:
 
@@ -140,7 +214,7 @@ class Settings(BaseModel):
     timeout: Duration
     debug: bool
 
-conf = zig_hocon.ConfigFactory.parse_file("app.conf")
+conf = zig_hocon.ConfigFactory.parse_file("prod.conf")
 settings = Settings.model_validate(conf.as_dict())
 ```
 
@@ -170,7 +244,7 @@ class Settings(msgspec.Struct):
     timeout: Duration
     debug: bool
 
-conf = zig_hocon.ConfigFactory.parse_file("app.conf")
+conf = zig_hocon.ConfigFactory.parse_file("prod.conf")
 settings = msgspec.json.decode(conf.to_json(), type=Settings, dec_hook=dec_hook, strict=False)
 ```
 
@@ -194,6 +268,36 @@ settings = msgspec.json.decode(conf.to_json(), type=Settings, dec_hook=dec_hook,
 ```
 
 All three give `settings.db.host == "db.example.org"` and `settings.timeout == timedelta(seconds=30)`, and fail with the model's own error, path included, on a value of the wrong type. A size works the same way through `zig_hocon.parse_bytes`. The [examples](https://github.com/lejmr/zig-hocon/tree/main/python/examples) have these as tests, with layered environments, errors and one-file deploys.
+
+**Strict, as the Zig side reads it.** A model's own rules for a number or a boolean are not the library's, and a value from the environment is always text, `${DB_POOL}` with `08` in it is `"08"`:
+
+| text | `get_int` / `get_bool`, a Zig struct | pydantic | msgspec, `strict=False` |
+|---|---|---|---|
+| `"08"`, `"+9000"`, `"9_000"`, `" 48"` | refused | 8, 9000, 9000, 48 | refused |
+| `"True"`, `"1"` | refused | `True` | `True` |
+| `"yes"`, `"on"` | `True` | `True` | refused |
+
+So the same file, with the same environment, can start the Python side with `workers = 8` where the Zig side of the application refuses to start, or the other way round. `zig_hocon.parse_int` and `zig_hocon.parse_bool` read as `get_int`, `get_bool` and a Zig struct do; as validators they make a model take exactly what the Zig side takes:
+
+```python
+from typing import Annotated
+
+import zig_hocon
+from pydantic import BaseModel, BeforeValidator, Field
+
+Int = Annotated[int, BeforeValidator(zig_hocon.parse_int)]
+Bool = Annotated[bool, BeforeValidator(zig_hocon.parse_bool)]
+
+class Db(BaseModel):
+    host: str
+    pool: Annotated[Int, Field(ge=0, le=65535)]  # a u16 on the Zig side
+
+class Settings(BaseModel):
+    db: Db
+    debug: Bool
+```
+
+The range stays the model's (`Field`). With msgspec, the same calls go in `dec_hook`, for types of their own as `Duration` above. Text is the other way round: unquoted `password = 12345` is the text `"12345"` to a Zig `[]const u8` field and to `get_string`, but a number to `as_dict()`, where `1.50` is also `1.5`, so a model's `str` field cannot see what was written. Quote a value meant as text that looks like a number, `password = "12345"`, and both sides read the same text.
 
 ## Building from source
 
