@@ -1,10 +1,12 @@
-from fastapi import FastAPI, HTTPException
+from datetime import timedelta
+
+from fastapi import FastAPI, HTTPException, Query
 from pydantic import AwareDatetime, BaseModel
 
 from wxconfig import Settings, load
 from wxdb import Store
 from wxmodel import Observation
-from wxtransform import derive
+from wxtransform import derive, resample
 
 
 class StationOut(BaseModel):
@@ -68,5 +70,25 @@ def create_app(store: Store | None = None, settings: Settings | None = None) -> 
             raise HTTPException(422, "end must be after start")
         observations = app.state.store.observations(station_id, start, end)
         return Series(station_id=station_id, points=[_point(o) for o in observations])
+
+    @app.get("/stations/{station_id}/resampled")
+    def resampled(
+        station_id: str,
+        start: AwareDatetime | None = None,
+        end: AwareDatetime | None = None,
+        step_minutes: int = Query(60, ge=10, le=1440),
+    ) -> Series:
+        """The series averaged to fixed steps (precipitation summed), each point at the start of its step."""
+        station_or_404(station_id)
+        observations = resample(app.state.store.observations(station_id, start, end), timedelta(minutes=step_minutes))
+        return Series(station_id=station_id, points=[_point(o) for o in observations])
+
+    @app.get("/stations/{station_id}/latest")
+    def latest(station_id: str) -> Point:
+        station_or_404(station_id)
+        obs = app.state.store.latest(station_id)
+        if obs is None:
+            raise HTTPException(404, f"no observations of {station_id}")
+        return _point(obs)
 
     return app
