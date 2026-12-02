@@ -22,6 +22,13 @@ register_toolchains(
 
 bazel_dep(name = "rules_python", version = "2.5.1")
 bazel_dep(name = "aspect_rules_py", version = "2.0.0-alpha.10")
+
+# rules_py reads a version for every package of uv.lock, which has none for a member with a dynamic one (fastapi).
+single_version_override(
+    module_name = "aspect_rules_py",
+    patch_strip = 1,
+    patches = ["//tools/uv:rules_py_dynamic_version.patch"],
+)
 bazel_dep(name = "platforms", version = "1.1.0")  # rules_py's macros select() on @platforms in our BUILD files
 
 # Python interpreter (python-build-standalone, checksums inside rules_python), the version of .python-version.
@@ -42,6 +49,12 @@ uv.project(
 )
 
 # Workspace members are editable packages in uv.lock, each needs the Bazel target that replaces it.
+uv.override_package(
+    name = "fastapi",
+    lock = "//:uv.lock",
+    target = "//fastapi",
+)
+
 uv.override_package(
     name = "wxmodel",
     lock = "//:uv.lock",

@@ -7,5 +7,54 @@ requires-python = ">=3.13"
 
 [dependency-groups]
 # What `uv sync --all-packages --all-groups --all-extras` installs, minus the members (Bazel targets): the root dev
-# group and the third-party dependencies of the members.
-all = ["pytest", "ruff", "ty"]
+# group and, copied from the members' pyproject.toml, their dependencies, extras and groups.
+all = [
+    "pytest",
+    "ruff",
+    "ty",
+    # fastapi: dependencies
+    "annotated-doc",
+    "anyio",
+    "opentelemetry-api",
+    "pydantic",
+    "starlette",
+    "typing-extensions",
+    "typing-inspection",
+    # fastapi: extras
+    "email-validator",
+    "fastapi-cli[standard]",
+    "fastar",
+    "httpx",
+    "httpx2",
+    "itsdangerous",
+    "jinja2",
+    "opentelemetry-exporter-otlp-proto-http",
+    "opentelemetry-sdk",
+    "pydantic-extra-types",
+    "pydantic-settings",
+    "python-multipart",
+    "pyyaml",
+    "uvicorn[standard]",
+    # fastapi: groups tests and docs-tests
+    "a2wsgi",
+    "anyio[trio]",
+    "coverage[toml]",
+    "dirty-equals",
+    "flask",
+    "inline-snapshot",
+    "logfire",
+    "mypy",
+    "opentelemetry-instrumentation-fastapi",
+    "pwdlib[argon2]",
+    "pyjwt",
+    "pytest-codspeed",
+    "pytest-cov",
+    "pytest-sugar",
+    "pytest-timeout",
+    "pytest-xdist[psutil]",
+    "python-slugify",
+    "sentry-sdk",
+    "sqlmodel",
+    "strawberry-graphql",
+    "typer",
+]

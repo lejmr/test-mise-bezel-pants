@@ -1,9 +1,10 @@
-"""A uv workspace member `<dir>/src/<name>` with tests in `<dir>/tests`: its library and the checks of native.py."""
+"""A uv workspace member `<dir>/src/<name>` (or `<dir>/<name>`) with tests in `<dir>/tests`: its library and the
+checks of native.py."""
 
 load("@aspect_rules_py//py:defs.bzl", "py_library", "py_pytest_test", "py_test")
 load("@rules_python//python:packaging.bzl", "py_wheel")
 
-def py_member(name, version, deps = [], test_deps = [], checks = ["format", "lint", "typecheck", "test", "build"]):
+def py_member(name, version, deps = [], test_deps = [], test_data = [], src = "src", checks = ["format", "lint", "typecheck", "test", "build"]):
     """Library `name`, tests `test`, `format`, `lint`, `typecheck` (ruff and ty), wheel `build`.
 
     Args:
@@ -11,14 +12,16 @@ def py_member(name, version, deps = [], test_deps = [], checks = ["format", "lin
         version: of the wheel, py_wheel does not read pyproject.toml.
         deps: of the library, first-party labels and third-party `@pypi//<name>`.
         test_deps: what the tests import besides the library and pytest.
+        test_data: files the tests read besides `tests/**` (the tests' working directory is the member's, as natively).
+        src: the directory holding the package, "." when it is the member's directory itself.
         checks: the member's checks (native.py `checks`).
     """
     member = native.package_name()
     lib = ":" + name
     py_library(
         name = name,
-        srcs = native.glob(["src/**/*.py"]),
-        imports = ["src"],
+        srcs = native.glob(["{}/{}/**/*.py".format(src, name).removeprefix("./")]),
+        imports = [src],
         visibility = ["//visibility:public"],
         deps = deps,
     )
@@ -27,7 +30,9 @@ def py_member(name, version, deps = [], test_deps = [], checks = ["format", "lin
             name = "test",
             srcs = native.glob(["tests/**/test_*.py"]),
             chdir = member,
-            data = native.glob(["tests/**"], exclude = ["tests/**/test_*.py"], allow_empty = True) + ["pyproject.toml"],
+            data = native.glob(["tests/**"], exclude = ["tests/**/test_*.py"], allow_empty = True) + ["pyproject.toml"] + test_data,
+            # native.py runs `pytest -q`; rules_py's driver passes --verbose, which made fastapi's 5178 tests 50 % slower
+            pytest_args = ["-q"],
             deps = [lib, "@pypi//pytest"] + test_deps,
         )
 
@@ -53,7 +58,8 @@ def py_member(name, version, deps = [], test_deps = [], checks = ["format", "lin
             name = "build",
             distribution = name,
             python_tag = "py3",
-            strip_path_prefixes = [member + "/src"],
+            strip_path_prefixes = [(member + "/" + src).removesuffix("/.")],
+            twine_binary = None,  # no `.publish` target, which would fetch twine for nothing
             version = version,
             deps = [lib],
         )

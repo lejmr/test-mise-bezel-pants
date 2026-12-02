@@ -1,0 +1,12 @@
+--- a/uv/private/extension/lockfile.bzl
++++ b/uv/private/extension/lockfile.bzl
+@@ -87,6 +87,9 @@
+         # spec: RequirementSpec
+         spec["name"] = normalize_name(spec["name"])
+ 
++        # A workspace member with a dynamic version has none in uv.lock.
++        spec.setdefault("version", "0")
++
+         # Collect all the versions first
+         package_versions.setdefault(spec["name"], {})[spec["version"]] = 1
+ 

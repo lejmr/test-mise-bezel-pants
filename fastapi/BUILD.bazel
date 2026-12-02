@@ -1,0 +1,35 @@
+load("@aspect_rules_py//py:defs.bzl", "py_unpacked_wheel")
+load("@pypi//:defs.bzl", "group_deps_for")
+load("//tools/py:defs.bzl", "py_member")
+
+# Vendored upstream, typed with an older ty than ours (native.py `checks` without typecheck). The tests take the whole
+# third-party environment (dependencies, extras, groups tests and docs-tests), the tutorials in docs_src and an image.
+py_member(
+    name = "fastapi",
+    checks = [
+        "format",
+        "lint",
+        "test",
+        "build",
+    ],
+    src = ".",
+    test_data = glob(["docs_src/**"]) + ["docs/en/docs/img/favicon.png"],
+    test_deps = group_deps_for("all") + [":installed"],
+    version = "0.164.0",
+    deps = [
+        "@pypi//annotated_doc",
+        "@pypi//anyio",
+        "@pypi//opentelemetry_api",
+        "@pypi//pydantic",
+        "@pypi//starlette",
+        "@pypi//typing_extensions",
+        "@pypi//typing_inspection",
+    ],
+)
+
+# FastAPIInstrumentor asks for fastapi's installed version (importlib.metadata). A py_library has no dist-info, the
+# native venv has the editable install's: the tests also get the wheel, unpacked.
+py_unpacked_wheel(
+    name = "installed",
+    src = ":build",
+)
