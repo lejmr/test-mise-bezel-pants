@@ -1,0 +1,21 @@
+load("//tools/py:defs.bzl", "py_member")
+
+# hatch_build.py copies libwxqc (`zig build -Doptimize=ReleaseFast` in wxqc) into the package, ctypes loads it there.
+genrule(
+    name = "libwxqc",
+    srcs = ["//wxqc:release"],
+    outs = ["src/wxcorrect/_lib/libwxqc.dylib"],
+    cmd = "cp $< $@",
+)
+
+py_member(
+    name = "wxcorrect",
+    data = [":libwxqc"],
+    platform = "macosx_11_0_arm64",
+    version = "0.1.0",
+    deps = [
+        "//wxconfig",
+        "//wxmodel",
+        "//wxtransform",
+    ],
+)
