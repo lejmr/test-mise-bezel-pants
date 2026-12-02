@@ -49,3 +49,19 @@ def test_naive_time_and_empty_batch_are_rejected(client):
     naive = {"station_id": "praha", "readings": [{"time": "2026-11-01T10:00:00", "temp_c": 1}]}
     assert client.post("/observations", json=naive).status_code == 422
     assert client.post("/observations", json={"station_id": "praha", "readings": []}).status_code == 422
+
+
+def test_implausible_value_rejects_the_whole_batch(client, store):
+    register(client)
+    body = {
+        "station_id": "praha",
+        "readings": [
+            {"time": "2026-11-01T10:00:00Z", "temp_c": 4.5},
+            {"time": "2026-11-01T11:00:00Z", "temp_c": 85, "humidity_pct": 120},
+        ],
+    }
+    response = client.post("/observations", json=body)
+    assert response.status_code == 422
+    problems = response.json()["problems"]
+    assert {(p["index"], p["variable"]) for p in problems} == {(1, "temp_c"), (1, "humidity_pct")}
+    assert store.observations("praha") == []

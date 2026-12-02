@@ -54,6 +54,34 @@
         "title": "Health",
         "type": "object"
       },
+      "Problem": {
+        "properties": {
+          "index": {
+            "title": "Index",
+            "type": "integer"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "value": {
+            "title": "Value",
+            "type": "number"
+          },
+          "variable": {
+            "title": "Variable",
+            "type": "string"
+          }
+        },
+        "required": [
+          "index",
+          "variable",
+          "value",
+          "reason"
+        ],
+        "title": "Problem",
+        "type": "object"
+      },
       "Reading": {
         "properties": {
           "humidity_pct": {
@@ -110,6 +138,27 @@
           "time"
         ],
         "title": "Reading",
+        "type": "object"
+      },
+      "Rejected": {
+        "properties": {
+          "detail": {
+            "title": "Detail",
+            "type": "string"
+          },
+          "problems": {
+            "items": {
+              "$ref": "#/components/schemas/Problem"
+            },
+            "title": "Problems",
+            "type": "array"
+          }
+        },
+        "required": [
+          "detail",
+          "problems"
+        ],
+        "title": "Rejected",
         "type": "object"
       },
       "StationIn": {
@@ -231,7 +280,7 @@
     },
     "/observations": {
       "post": {
-        "description": "A batch of one station's readings. A variable left out was not measured, null means the reading failed.",
+        "description": "A batch of one station's readings. A variable left out was not measured, null means the reading failed.\n\nA physically impossible value rejects the whole batch: the station is broken, not the weather.",
         "operationId": "post_observations_observations_post",
         "requestBody": {
           "content": {
@@ -258,11 +307,11 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/Rejected"
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Unprocessable Content"
           }
         },
         "summary": "Post Observations"
