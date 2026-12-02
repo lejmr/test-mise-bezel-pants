@@ -1,0 +1,13 @@
+load("//tools/py:defs.bzl", "py_member")
+
+py_member(
+    name = "wxcli",
+    entry_points = {"console_scripts": ["wx = wxcli.main:main"]},
+    version = "0.1.0",
+    deps = [
+        "//wxconfig",
+        "//wxmodel",
+        "//wxstore",
+        "//wxtransform",
+    ],
+)

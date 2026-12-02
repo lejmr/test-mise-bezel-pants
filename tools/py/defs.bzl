@@ -4,7 +4,7 @@ checks of native.py. A member without a package (`[tool.uv] package = false`) ha
 load("@aspect_rules_py//py:defs.bzl", "py_library", "py_pytest_test", "py_test")
 load("@rules_python//python:packaging.bzl", "py_wheel")
 
-def py_member(name, version = None, deps = [], data = [], test_deps = [], test_data = [], src = "src", checks = ["format", "lint", "typecheck", "test", "build"], typecheck = ["."], platform = "any", package = True):
+def py_member(name, version = None, deps = [], data = [], test_deps = [], test_data = [], src = "src", checks = ["format", "lint", "typecheck", "test", "build"], typecheck = ["."], platform = "any", package = True, entry_points = {}):
     """Library `name`, tests `test`, `format`, `lint`, `typecheck` (ruff and ty), wheel `build`.
 
     Args:
@@ -18,6 +18,8 @@ def py_member(name, version = None, deps = [], data = [], test_deps = [], test_d
         checks: the member's checks (native.py `checks`).
         typecheck: what `ty check` is given (native.py `commands`).
         platform: the wheel's platform tag, for a wheel with a native library inside.
+        entry_points: of the wheel, `[project.scripts]` as {"console_scripts": ["wx = wxcli.main:main"]} (py_wheel does
+            not read pyproject.toml).
         package: False for `[tool.uv] package = false`, a member with no library and no wheel: its tests and checks
             take `deps` directly (`name` is then only the member's name).
     """
@@ -68,6 +70,7 @@ def py_member(name, version = None, deps = [], data = [], test_deps = [], test_d
         py_wheel(
             name = "build",
             distribution = name,
+            entry_points = entry_points,
             platform = platform,
             python_tag = "py3",
             strip_path_prefixes = [(member + "/" + src).removesuffix("/.")],

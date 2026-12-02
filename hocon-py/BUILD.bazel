@@ -20,6 +20,7 @@ py_member(
         ":libhocon",
         "zig_hocon/py.typed",
     ],
+    entry_points = {"console_scripts": ["zig-hocon-migrate = zig_hocon.migrate:cli"]},
     platform = "macosx_11_0_arm64",
     src = ".",
     test_data = ["//hocon:c/hocon.h"],
