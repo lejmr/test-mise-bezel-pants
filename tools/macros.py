@@ -7,7 +7,8 @@
 # unpack atomically.
 ZIG_ENV = (
     'C="${{XDG_CACHE_HOME:-$HOME/.cache}}/pants/named_caches"; Z="$C/zig-{version}"; '
-    '[ -x "$Z/zig" ] || {{ mkdir -p "$Z.$$" && tar -xf {{chroot}}/tools/zig-{version}.tar.xz --strip-components=1 -C "$Z.$$" '
+    '[ -x "$Z/zig" ] || {{ mkdir -p "$Z.$$" '
+    '&& tar -xf {{chroot}}/tools/zig-{version}.tar.xz --strip-components=1 -C "$Z.$$" '
     '&& ln -sn "$Z.$$" "$Z" || rm -rf "$Z.$$"; }}; '
     'export PATH="$Z:$PATH" ZIG_GLOBAL_CACHE_DIR="$C/zig"; '
 )
@@ -17,7 +18,9 @@ def zig_toolchain(version, **downloads):
     """The Zig <version> release archive, per platform (url, size, sha256)."""
     file(
         name=f"zig-{version}",
-        source=per_platform(**{p: http_source(u, len=n, sha256=s, filename=f"zig-{version}.tar.xz") for p, (u, n, s) in downloads.items()}),
+        source=per_platform(
+            **{p: http_source(u, len=n, sha256=s, filename=f"zig-{version}.tar.xz") for p, (u, n, s) in downloads.items()}
+        ),
     )
 
 
@@ -35,5 +38,28 @@ def zig_member(version="0.17.1"):
     env = ZIG_ENV.format(version=version)
     test_shell_command(name="fmt", command=env + "zig fmt --check .", **common)
     test_shell_command(name="test", command=env + "zig build test --summary all", **common)
-    package_shell_command(name="build", command=env + "zig build -Doptimize=ReleaseFast", output_directories=["zig-out"], **common)
+    package_shell_command(
+        name="build", command=env + "zig build -Doptimize=ReleaseFast", output_directories=["zig-out"], **common
+    )
 
+
+TESTS = ("tests/**/test_*.py", "tests/**/*_test.py")
+
+
+def python_member(src_layout=True, sources=(), dist=None, typecheck=True, test_dependencies=()):
+    """A uv workspace member: its tests (tests/, pytest's default names), other .py files outside src/ (`sources`), and
+    its wheel, built by its own build backend from pyproject.toml (`pants package`, like `uv build --wheel`). A src
+    layout has its own BUILD in src/: Pants takes a target's source root from the directory of its BUILD file."""
+    files(name="project", sources=["pyproject.toml", "README.md"])
+    lib = [f"{build_file_dir()}/src"] if src_layout else []
+    if sources:
+        python_sources(name="src", sources=[*sources, *(f"!{t}" for t in TESTS)], skip_ty=not typecheck)
+        lib.append(":src")
+    python_tests(name="tests", sources=list(TESTS), dependencies=list(test_dependencies), skip_ty=not typecheck)
+    python_distribution(
+        name="dist",
+        dependencies=[":project", *lib],
+        provides=python_artifact(name=dist or build_file_dir().name),
+        generate_setup=False,
+        sdist=False,
+    )
