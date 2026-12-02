@@ -1,0 +1,1 @@
+# The root package (without one `bazel build //...` finds no package at all).

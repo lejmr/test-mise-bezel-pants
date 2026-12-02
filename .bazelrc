@@ -1,0 +1,3 @@
+# no bazel-* symlinks in the tree (the app's .gitignore stays untouched); `bazel info bazel-testlogs` finds the logs
+common --experimental_convenience_symlinks=ignore
+test --test_output=errors

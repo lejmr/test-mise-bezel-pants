@@ -4,7 +4,8 @@
 own = [".bazelversion", ".bazelrc", ".bazelignore", "MODULE.bazel", "MODULE.bazel.lock", "BUILD.bazel", "*/BUILD.bazel", "*.bzl", "tools/*"]
 
 [commands]
-validate = ["bazel", "test", "//..."]
-affected = ["bazel", "run", "//tools:affected", "--", "{base}", "test"]
-affected_list = ["bazel", "run", "//tools:affected", "--", "{base}", "--list", "test"]
+# cp-001 has no member, so no test target: `bazel test` would exit 4 ("no test targets"), the build is the whole check
+validate = ["bazel", "build", "//..."]
+affected = ["tools/affected.sh", "{base}"]
+affected_list = ["tools/affected.sh", "{base}", "--list"]
 build = ["bazel", "build", "//..."]
