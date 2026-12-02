@@ -5,6 +5,7 @@ const wxcalc = @import("wxcalc");
 
 pub const flag_step: u8 = 1;
 pub const flag_flatline: u8 = 2;
+pub const flag_spike: u8 = 4;
 
 const ok = wxcalc.ok;
 const invalid_argument = wxcalc.invalid_argument;
@@ -55,6 +56,34 @@ pub export fn wxqc_flatline(values: [*]const f64, times_s: [*]const i64, n: usiz
             if (start == null) start = i;
             last = i;
         }
+    }
+    return ok;
+}
+
+/// Flags a reading further than `sigma` standard deviations from the mean of up to `half_window` present neighbours
+/// on each side (itself excluded). Needs at least four neighbours; a flat neighbourhood flags any difference.
+pub export fn wxqc_spike(values: [*]const f64, n: usize, half_window: usize, sigma: f64, flags: [*]u8) c_int {
+    if (half_window == 0 or half_window > 64 or !(sigma > 0)) return invalid_argument;
+    var buf: [128]f64 = undefined;
+    for (0..n) |i| {
+        if (missing(values[i])) continue;
+        var k: usize = 0;
+        const lo = i -| half_window;
+        const hi = @min(n, i + half_window + 1);
+        for (lo..hi) |j| {
+            if (j != i and !missing(values[j])) {
+                buf[k] = values[j];
+                k += 1;
+            }
+        }
+        if (k < 4) continue;
+        var s: wxcalc.Summary = undefined;
+        if (wxcalc.wx_summary(&buf, k, &s) != ok) return invalid_argument;
+        var sq: f64 = 0;
+        for (buf[0..k]) |x| sq += (x - s.mean) * (x - s.mean);
+        const sd = @sqrt(sq / @as(f64, @floatFromInt(k - 1)));
+        const dev = @abs(values[i] - s.mean);
+        if ((sd == 0 and dev > 0) or (sd > 0 and dev > sigma * sd)) flags[i] |= flag_spike;
     }
     return ok;
 }
@@ -129,4 +158,34 @@ test "flatline rejects a non-positive duration" {
     const t = [_]i64{0};
     var f: [1]u8 = @splat(0);
     try testing.expectEqual(invalid_argument, wxqc_flatline(&v, &t, 1, 0, &f));
+}
+
+test "a single outlier among steady readings is a spike, its neighbours are not" {
+    const v = [_]f64{ 10.1, 10.3, 9.9, 10.2, 25.0, 10.0, 10.4, 9.8, 10.1 };
+    var f: [9]u8 = @splat(0);
+    try testing.expectEqual(ok, wxqc_spike(&v, 9, 4, 4, &f));
+    try testing.expectEqualSlices(u8, &.{ 0, 0, 0, 0, flag_spike, 0, 0, 0, 0 }, &f);
+}
+
+test "a steady trend has no spikes" {
+    var v: [24]f64 = undefined;
+    for (&v, 0..) |*x, i| x.* = @as(f64, @floatFromInt(i)) * 0.5;
+    var f: [24]u8 = @splat(0);
+    try testing.expectEqual(ok, wxqc_spike(&v, 24, 3, 4, &f));
+    for (f) |x| try testing.expectEqual(@as(u8, 0), x);
+}
+
+test "too few neighbours means no verdict, missing readings are skipped" {
+    const v = [_]f64{ 1, nan, 50, nan, 1 };
+    var f: [5]u8 = @splat(0);
+    try testing.expectEqual(ok, wxqc_spike(&v, 5, 2, 3, &f));
+    try testing.expectEqualSlices(u8, &.{ 0, 0, 0, 0, 0 }, &f);
+}
+
+test "spike rejects a zero window, a window above 64 and a non-positive sigma" {
+    const v = [_]f64{1};
+    var f: [1]u8 = @splat(0);
+    try testing.expectEqual(invalid_argument, wxqc_spike(&v, 1, 0, 3, &f));
+    try testing.expectEqual(invalid_argument, wxqc_spike(&v, 1, 65, 3, &f));
+    try testing.expectEqual(invalid_argument, wxqc_spike(&v, 1, 2, 0, &f));
 }
