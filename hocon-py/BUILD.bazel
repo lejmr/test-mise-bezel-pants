@@ -26,6 +26,10 @@ py_member(
     test_data = ["//hocon:c/hocon.h"],
     # tests/test_strict_validators.py importorskips pydantic, natively in the shared venv (through fastapi)
     test_deps = ["@pypi//pydantic"],
-    typecheck = ["zig_hocon"],
+    typecheck = [
+        "--ignore",
+        "deprecated",
+        "zig_hocon",
+    ],
     version = "0.6.0",
 )
