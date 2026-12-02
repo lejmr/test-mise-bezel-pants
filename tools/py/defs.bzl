@@ -4,23 +4,27 @@ checks of native.py."""
 load("@aspect_rules_py//py:defs.bzl", "py_library", "py_pytest_test", "py_test")
 load("@rules_python//python:packaging.bzl", "py_wheel")
 
-def py_member(name, version, deps = [], test_deps = [], test_data = [], src = "src", checks = ["format", "lint", "typecheck", "test", "build"]):
+def py_member(name, version, deps = [], data = [], test_deps = [], test_data = [], src = "src", checks = ["format", "lint", "typecheck", "test", "build"], typecheck = ["."], platform = "any"):
     """Library `name`, tests `test`, `format`, `lint`, `typecheck` (ruff and ty), wheel `build`.
 
     Args:
         name: the import package, also the library target (what uv.override_package in MODULE.bazel points to).
         version: of the wheel, py_wheel does not read pyproject.toml.
         deps: of the library, first-party labels and third-party `@pypi//<name>`.
+        data: runtime files of the library (a native library it loads), also packed into the wheel.
         test_deps: what the tests import besides the library and pytest.
         test_data: files the tests read besides `tests/**` (the tests' working directory is the member's, as natively).
         src: the directory holding the package, "." when it is the member's directory itself.
         checks: the member's checks (native.py `checks`).
+        typecheck: what `ty check` is given (native.py `commands`).
+        platform: the wheel's platform tag, for a wheel with a native library inside.
     """
     member = native.package_name()
     lib = ":" + name
     py_library(
         name = name,
         srcs = native.glob(["{}/{}/**/*.py".format(src, name).removeprefix("./")]),
+        data = data,
         imports = [src],
         visibility = ["//visibility:public"],
         deps = deps,
@@ -41,7 +45,7 @@ def py_member(name, version, deps = [], test_deps = [], test_data = [], src = "s
     for check, tool, args, check_deps in [
         ("format", "ruff", ["format", "--check", "."], []),
         ("lint", "ruff", ["check", "."], [lib]),
-        ("typecheck", "ty", ["check", "."], [lib, "@pypi//pytest"] + test_deps),
+        ("typecheck", "ty", ["check"] + typecheck, [lib, "@pypi//pytest"] + test_deps),
     ]:
         if check in checks:
             py_test(
@@ -53,13 +57,16 @@ def py_member(name, version, deps = [], test_deps = [], test_data = [], src = "s
                 deps = check_deps,
             )
     if "build" in checks:
-        # `uv build --wheel`
+        # `uv build --wheel`; py_wheel takes the .py files of the library, its data only when listed again (as rules)
+        if data:
+            native.filegroup(name = "wheel_data", srcs = data)
         py_wheel(
             name = "build",
             distribution = name,
+            platform = platform,
             python_tag = "py3",
             strip_path_prefixes = [(member + "/" + src).removesuffix("/.")],
             twine_binary = None,  # no `.publish` target, which would fetch twine for nothing
             version = version,
-            deps = [lib],
+            deps = [lib] + ([":wheel_data"] if data else []),
         )

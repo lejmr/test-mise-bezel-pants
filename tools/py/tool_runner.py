@@ -5,7 +5,8 @@ Usage: tool_runner.py <wheel of ruff or ty> <member dir> <tool args...>
 rules_py installs no wheel scripts, so the binary is unpacked from the wheel. The runfiles tree is symlinks with the
 venv of this test inside the member, so the tool runs in a scratch root of the repository's layout with real files:
 the root pyproject.toml, the member, and the src directories of the first-party libraries on sys.path (ruff tells
-first-party imports by them, `src = ["*/src"]`). ty gets the venv of this test, which holds the dependencies.
+first-party imports by them, `src = ["*/src"]`). ty gets the venv of this test, which holds the dependencies, and the
+copied import roots of the member.
 """
 
 import os
@@ -32,7 +33,14 @@ def main() -> int:
         if entry.name == "src" and entry.is_relative_to(here):
             shutil.copytree(entry, root / entry.relative_to(here), dirs_exist_ok=True)
     shutil.copytree(here / member, root / member, dirs_exist_ok=True, ignore=shutil.ignore_patterns("._*.venv"))
-    cmd = [str(binary), *args] + (["--python", sys.prefix] if tool == "ty" else [])
+    cmd = [str(binary), *args]
+    if tool == "ty":
+        # The venv's import paths of the member point into the runfiles, natively they are the checked files (editable
+        # install): the copies come first, or a relative import in a package outside a src layout does not resolve.
+        venv = Path(os.path.abspath(sys.prefix))  # inside the member in the runfiles too
+        own = [e for e in map(Path, map(os.path.abspath, sys.path))
+               if e.is_relative_to(here / member) and not e.is_relative_to(venv)]
+        cmd += ["--python", sys.prefix] + [f"--extra-search-path={root / e.relative_to(here)}" for e in own]
     print("+", " ".join(cmd), f"(in {member})", flush=True)
     return subprocess.run(cmd, cwd=root / member).returncode
 

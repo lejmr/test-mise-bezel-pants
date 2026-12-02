@@ -1,11 +1,14 @@
-load("@rules_zig//zig:defs.bzl", "zig_binary", "zig_configure_binary", "zig_configure_test", "zig_library")
+load("@rules_zig//zig:defs.bzl", "zig_binary", "zig_configure", "zig_configure_binary", "zig_configure_test", "zig_library", "zig_shared_library")
 load("//tools/zig:defs.bzl", "zig_build_test", "zig_fmt_test")
 
 # hocon is on Zig 0.16.0 (build.zig.zon): the targets that build go through zig_configure_* with that version, the
 # targets they wrap are manual.
 zig_library(
     name = "lib",
-    srcs = glob(["src/**/*.zig"], exclude = ["src/main.zig"]),
+    srcs = glob(["src/**/*.zig"], exclude = [
+        "src/main.zig",
+        "src/capi.zig",
+    ]),
     import_name = "hocon",
     main = "src/root.zig",
     tags = ["manual"],
@@ -15,6 +18,20 @@ zig_binary(
     name = "cli",
     main = "src/main.zig",
     tags = ["manual"],
+    deps = [":lib"],
+)
+
+# libhocon, the C API of c/hocon.h
+zig_shared_library(
+    name = "capi",
+    extra_srcs = ["c/hocon.h"],  # installed with the library
+    main = "src/capi.zig",
+    shared_lib_name = select({
+        "@platforms//os:macos": "libhocon.dylib",
+        "//conditions:default": "libhocon.so",
+    }),
+    tags = ["manual"],
+    zigopts = ["-lc"],  # the module's link_libc
     deps = [":lib"],
 )
 
@@ -57,4 +74,18 @@ zig_configure_test(
     name = "format",
     actual = ":format_manual",
     zig_version = "0.16.0",
+)
+
+# `zig build -Doptimize=ReleaseFast python`: libhocon for the zig_hocon package in hocon-py/
+zig_configure(
+    name = "libhocon",
+    actual = ":capi",
+    mode = "release_fast",
+    visibility = ["//hocon-py:__pkg__"],
+    zig_version = "0.16.0",
+)
+
+exports_files(
+    ["c/hocon.h"],
+    visibility = ["//hocon-py:__pkg__"],  # zig_hocon's tests compare their ctypes declarations with it
 )

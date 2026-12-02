@@ -1,0 +1,28 @@
+load("//tools/py:defs.bzl", "py_member")
+
+# `zig build python` in hocon copies libhocon next to the package, which loads it from there (ctypes).
+genrule(
+    name = "libhocon",
+    srcs = ["//hocon:libhocon"],
+    outs = ["zig_hocon/libhocon.dylib"],
+    cmd = "cp $< $@",
+)
+
+# Upstream's checks: pytest and a type check of the package, no ruff (native.py `checks` and `commands`).
+py_member(
+    name = "zig_hocon",
+    checks = [
+        "typecheck",
+        "test",
+        "build",
+    ],
+    data = [
+        ":libhocon",
+        "zig_hocon/py.typed",
+    ],
+    platform = "macosx_11_0_arm64",
+    src = ".",
+    test_data = ["//hocon:c/hocon.h"],
+    typecheck = ["zig_hocon"],
+    version = "0.4.0",
+)

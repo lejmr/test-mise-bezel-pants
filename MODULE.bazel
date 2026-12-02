@@ -66,4 +66,10 @@ uv.override_package(
     lock = "//:uv.lock",
     target = "//wxunits",
 )
+
+uv.override_package(
+    name = "zig-hocon",
+    lock = "//:uv.lock",
+    target = "//hocon-py:zig_hocon",
+)
 use_repo(uv, "pypi")
