@@ -1,3 +1,3 @@
-from .settings import ConfigError, DatabaseSettings, HttpSettings, Settings, load
+from .settings import ConfigError, DatabaseSettings, HttpSettings, Settings, layers, load
 
-__all__ = ["ConfigError", "DatabaseSettings", "HttpSettings", "Settings", "load"]
+__all__ = ["ConfigError", "DatabaseSettings", "HttpSettings", "Settings", "layers", "load"]
