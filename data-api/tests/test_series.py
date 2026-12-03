@@ -21,3 +21,12 @@ def test_end_before_start_is_422(client):
 
 def test_series_of_an_unknown_station_is_404(client):
     assert client.get("/stations/nowhere/series").status_code == 404
+
+
+def test_points_carry_dew_point_and_heat_index(client):
+    (point,) = client.get(
+        "/stations/praha/series", params={"start": "2026-11-01T00:00:00Z", "end": "2026-11-01T00:01:00Z"}
+    ).json()["points"]
+    assert point["temp_c"] == 0.0
+    assert abs(point["dew_point_c"] - (-3.0)) < 0.2
+    assert point["heat_index_c"] == 0.0
