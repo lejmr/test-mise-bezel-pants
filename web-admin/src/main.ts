@@ -20,8 +20,12 @@ async function render(report: QcReport | null = null): Promise<void> {
     app.innerHTML = stationTable(await data.stations());
     return;
   }
-  const [station, flags] = await Promise.all([data.station(route.id), adminApi().flags(route.id)]);
-  app.innerHTML = stationAdmin(station, flags, report);
+  const [station, flags, queue] = await Promise.all([
+    data.station(route.id),
+    adminApi().flags(route.id),
+    adminApi().queue(route.id),
+  ]);
+  app.innerHTML = stationAdmin(station, flags, report, queue);
 }
 
 app.addEventListener("submit", (event) => {
@@ -38,6 +42,9 @@ app.addEventListener("click", async (event) => {
     await render();
   } else if (target.action === "qc" && target.station) {
     await render(await adminApi().runQc(target.station));
+  } else if (target.action === "propose" && target.station) {
+    await adminApi().propose(target.station);
+    await render();
   }
 });
 window.addEventListener("hashchange", () => render());
