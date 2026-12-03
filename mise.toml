@@ -3,7 +3,7 @@ monorepo_root = true
 
 [monorepo]
 affected_ignore = ["/README.md", "/variant.toml", "/.gitignore"]
-config_roots = ["*"]
+config_roots = ["*", "services/*"]
 
 # members without a manifest mise reads (uv, node): the Zig ones
 [monorepo.projects."custom:hocon"]
