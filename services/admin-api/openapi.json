@@ -69,6 +69,19 @@
         "title": "CorrectionOut",
         "type": "object"
       },
+      "Decided": {
+        "properties": {
+          "approved": {
+            "title": "Approved",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "approved"
+        ],
+        "title": "Decided",
+        "type": "object"
+      },
       "FlagOut": {
         "properties": {
           "kinds": {
@@ -425,6 +438,67 @@
           }
         },
         "summary": "Corrections"
+      }
+    },
+    "/corrections/approve-all": {
+      "post": {
+        "description": "Approves every pending correction of a station, or only those a given check flagged.",
+        "operationId": "approve_all_corrections_approve_all_post",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "station_id",
+            "required": true,
+            "schema": {
+              "title": "Station Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "kind",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/Kind"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Kind"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Decided"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Approve All"
       }
     },
     "/corrections/propose/{station_id}": {
