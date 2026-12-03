@@ -7,8 +7,11 @@ depends = ["//:install"]
 run = "bun x biome check ."
 sources = ["**/*", "!@gitignore", "{{ vars.root }}/package.json", "{{ vars.root }}/bun.lock", "{{ vars.root }}/biome.json", "{{ vars.root }}/tsconfig.base.json"]
 
+# typecheck and build of web-client and the apps rewrite web-client/src/generated/ (`bun run gen`) and then read it
+# with tsc; one at a time, so no tsc reads a file another task is rewriting
 [task_templates.web-typecheck]
 depends = ["//:install"]
+lock = "wx-web-generated"
 run = "bun run typecheck"
 sources = ["**/*", "^src/**/*.{ts,css}", "!^**/*.test.ts", "^package.json", "^openapi.json", "!@gitignore", "{{ vars.root }}/package.json", "{{ vars.root }}/bun.lock", "{{ vars.root }}/biome.json", "{{ vars.root }}/tsconfig.base.json"]
 
@@ -19,6 +22,7 @@ sources = ["**/*", "^src/**/*.{ts,css}", "!^**/*.test.ts", "^package.json", "^op
 
 [task_templates.web-build]
 depends = ["//:install"]
+lock = "wx-web-generated"
 run = "bun run build"
 sources = ["**/*", "^src/**/*.{ts,css}", "!^**/*.test.ts", "^package.json", "^openapi.json", "!@gitignore", "{{ vars.root }}/package.json", "{{ vars.root }}/bun.lock", "{{ vars.root }}/biome.json", "{{ vars.root }}/tsconfig.base.json"]
 
