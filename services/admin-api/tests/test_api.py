@@ -73,3 +73,14 @@ def test_qc_of_every_station(client, store):
         {"station_id": "brno", "checked": 0, "flagged": 0},
         {"station_id": "praha", "checked": 13, "flagged": 2},
     ]
+
+
+def test_approve_all_spikes_of_a_station(client, store):
+    store.put_observations(hourly([5.0, 5.2, 5.1, 5.3, 5.2, 5.1, 25.0, 5.2, 5.1, 5.3, 5.2, 5.1, 5.2]))
+    client.post("/qc/praha")
+    client.post("/corrections/propose/praha")
+    assert client.post("/corrections/approve-all", params={"station_id": "praha", "kind": "spike"}).json() == {
+        "approved": 1
+    }
+    assert [c["status"] for c in client.get("/corrections").json()] == ["approved", "pending"]
+    assert client.post("/corrections/approve-all", params={"station_id": "praha"}).json() == {"approved": 1}
