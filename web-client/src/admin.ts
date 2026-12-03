@@ -25,7 +25,7 @@ export function adminClient(base: string, token: string, fetchImpl: Fetch = fetc
     approve: (correctionId: number) => post<Correction>(`/corrections/${correctionId}/approve`),
     reject: (correctionId: number) => post<Correction>(`/corrections/${correctionId}/reject`),
     audit: () => get<AuditEntry[]>("/audit"),
-    approveAll: (stationId: string, kind?: "step" | "spike" | "flatline") =>
+    approveAll: (stationId: string, kind?: StationFlag["kinds"][number]) =>
       post<Decided>("/corrections/approve-all", { station_id: stationId, kind }),
   };
 }
