@@ -12,6 +12,10 @@ root = "hocon"
 [monorepo.projects."custom:wxcalc"]
 root = "wxcalc"
 
+# edges uv cannot see: Python members that load a Zig member's library
+[monorepo.projects."uv:zig-hocon"]
+depends_add = ["custom:hocon"]
+
 [settings.task]
 # prefix mode prints the label and the line in two writes, so parallel tasks splice lines; keep-order does not
 output = "keep-order"
@@ -40,4 +44,6 @@ depends = ["//...:build"]
 # tasks after them run. Here rather than in .mise/conf.d/, whose files are sources of every task their templates define
 [tasks.sync]
 description = "Install the workspace into the shared .venv once, before any Python task"
+# the build hooks of these members copy a Zig library built here
+depends = ["//hocon:build"]
 run = "uv sync --locked --all-packages --all-groups --all-extras"
