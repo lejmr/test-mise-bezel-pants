@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { failure, stationList, stationPage } from "./views.ts";
+import { failure, stationList, stationPage, stepLinks } from "./views.ts";
 
 const praha = { id: "praha", name: "Praha-Libuš", latitude: 50, longitude: 14.4, elevation_m: 302 };
 
@@ -38,4 +38,11 @@ test("station page shows the latest values and a chart", () => {
 
 test("station without data", () => {
   expect(stationPage(praha, [], null)).toContain("Zatím žádná měření.");
+});
+
+test("the current step is not a link, the others are", () => {
+  const nav = stepLinks("praha", 60);
+  expect(nav).toContain("<strong>Hodinové průměry</strong>");
+  expect(nav).toContain('<a href="#/station/praha">Měření</a>');
+  expect(nav).toContain('<a href="#/station/praha?step=360">Šestihodinové průměry</a>');
 });
