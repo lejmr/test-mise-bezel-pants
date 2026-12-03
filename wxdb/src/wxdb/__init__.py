@@ -1,3 +1,3 @@
-from .store import Store
+from .store import Store, StoredFlag
 
-__all__ = ["Store"]
+__all__ = ["Store", "StoredFlag"]
