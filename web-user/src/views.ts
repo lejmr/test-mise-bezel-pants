@@ -87,6 +87,7 @@ export function stationPage(
   step = 0,
   quality: Quality | null = null,
   days = 0,
+  csvUrl = "",
 ): string {
   const charts = CHARTED.filter((v) => points.some((p) => p[v] !== null && p[v] !== undefined)).map((v) => {
     const chart = lineChart(
@@ -101,6 +102,7 @@ export function stationPage(
     latest ? latestPanel(latest) : "<p>Zatím žádná měření.</p>",
     stepLinks(station.id, step, days),
     periodLinks(station.id, step, days),
+    csvUrl ? `<p><a href="${escapeHtml(csvUrl)}" download>Stáhnout CSV</a></p>` : "",
     ...charts,
   ].join("");
 }

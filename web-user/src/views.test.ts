@@ -84,3 +84,8 @@ test("rain intensity next to the amount", () => {
   const html = stationPage(praha, [], { ...point, precip_mm: 1.5, precip_intensity: "moderate" });
   expect(html).toContain("<dt>Srážky</dt><dd>1.5 mm (mírné)</dd>");
 });
+
+test("csv download link", () => {
+  const html = stationPage(praha, [], null, 0, null, 0, "http://api/stations/praha/series.csv");
+  expect(html).toContain('<a href="http://api/stations/praha/series.csv" download>Stáhnout CSV</a>');
+});
