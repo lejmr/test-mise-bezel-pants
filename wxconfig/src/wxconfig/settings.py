@@ -28,9 +28,17 @@ class HttpSettings:
 
 
 @dataclass(frozen=True, slots=True)
+class QcSettings:
+    max_step_per_hour: dict[str, float]
+    flatline_after: timedelta
+    spike_sigma: float
+
+
+@dataclass(frozen=True, slots=True)
 class Settings:
     database: DatabaseSettings
     http: HttpSettings
+    qc: QcSettings
 
 
 def _settings(tree: ConfigTree) -> Settings:
@@ -43,6 +51,11 @@ def _settings(tree: ConfigTree) -> Settings:
             host=tree.get_string("http.host"),
             port=tree.get_int("http.port"),
             request_timeout=tree.get_duration("http.request-timeout"),
+        ),
+        qc=QcSettings(
+            max_step_per_hour={k: float(v) for k, v in tree.get_config("qc.max-step-per-hour").as_dict().items()},
+            flatline_after=tree.get_duration("qc.flatline-after"),
+            spike_sigma=tree.get_float("qc.spike-sigma"),
         ),
     )
 
@@ -60,6 +73,23 @@ def layers(profile: str | None = None, conf_dir: Path | None = None) -> list[Pat
     return files
 
 
+def _tree(profile: str | None, conf_dir: Path | None, env: Mapping[str, str]) -> ConfigTree:
+    profile = profile or env.get("WX_PROFILE") or None
+    if conf_dir is None and env.get("WX_CONF_DIR"):
+        conf_dir = Path(env["WX_CONF_DIR"])
+    # Includes merge in order, so one document of includes is the stack of layers.
+    text = "".join(f"include {json.dumps(str(f.resolve()))}\n" for f in layers(profile, conf_dir))
+    try:
+        return ConfigFactory.parse_string(text, basedir=DEFAULTS.parent, env=dict(env))
+    except ConfigException as err:
+        raise ConfigError(str(err)) from err
+
+
+def effective(profile: str | None = None, conf_dir: Path | None = None, env: Mapping[str, str] = os.environ) -> str:
+    """The merged configuration as HOCON, every layer and variable applied: what a service runs with."""
+    return _tree(profile, conf_dir, env).to_hocon()
+
+
 def load(
     profile: str | None = None,
     conf_dir: Path | None = None,
@@ -70,12 +100,8 @@ def load(
     Without a profile only the packaged defaults are read. `WX_PROFILE` and `WX_CONF_DIR` choose them when the
     arguments are not given.
     """
-    profile = profile or env.get("WX_PROFILE") or None
-    if conf_dir is None and env.get("WX_CONF_DIR"):
-        conf_dir = Path(env["WX_CONF_DIR"])
-    # Includes merge in order, so one document of includes is the stack of layers.
-    text = "".join(f"include {json.dumps(str(f.resolve()))}\n" for f in layers(profile, conf_dir))
+    tree = _tree(profile, conf_dir, env)
     try:
-        return _settings(ConfigFactory.parse_string(text, basedir=DEFAULTS.parent, env=dict(env)))
+        return _settings(tree)
     except ConfigException as err:
         raise ConfigError(str(err)) from err
