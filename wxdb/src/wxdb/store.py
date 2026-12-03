@@ -1,6 +1,7 @@
 import sqlite3
 import threading
 from collections.abc import Iterable
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -26,7 +27,26 @@ CREATE TABLE reading (
 );
 """,
     "CREATE INDEX reading_time ON reading(time);",
+    """
+CREATE TABLE flag (
+    station_id TEXT NOT NULL REFERENCES station(id),
+    time INTEGER NOT NULL,
+    variable TEXT NOT NULL,
+    value REAL NOT NULL,
+    kinds TEXT NOT NULL,  -- comma separated check names
+    PRIMARY KEY (station_id, time, variable)
+);
+""",
 ]
+
+
+@dataclass(frozen=True, slots=True)
+class StoredFlag:
+    station_id: str
+    time: datetime
+    variable: Variable
+    value: float
+    kinds: tuple[str, ...]
 
 
 def _epoch(time: datetime) -> int:
@@ -106,6 +126,32 @@ class Store:
             for time, variable, value in rows:
                 by_time.setdefault(time, {})[Variable(variable)] = value
             return [Observation(station_id, datetime.fromtimestamp(t, UTC), values) for t, values in by_time.items()]
+
+    def replace_flags(
+        self, station_id: str, start: datetime | None, end: datetime | None, flags: Iterable[StoredFlag]
+    ) -> int:
+        """The flags of a QC run replace the station's flags in the range it checked."""
+        lo = _epoch(start) if start else -(2**62)
+        hi = _epoch(end) if end else 2**62
+        rows = [(f.station_id, _epoch(f.time), f.variable.value, f.value, ",".join(f.kinds)) for f in flags]
+        with self._lock, self._conn as c:
+            c.execute("DELETE FROM flag WHERE station_id = ? AND time >= ? AND time < ?", (station_id, lo, hi))
+            c.executemany("INSERT INTO flag VALUES (?, ?, ?, ?, ?)", rows)
+        return len(rows)
+
+    def flags(self, station_id: str | None = None) -> list[StoredFlag]:
+        """Stored flags, oldest first; of one station or of all."""
+        query = "SELECT station_id, time, variable, value, kinds FROM flag"
+        args: tuple = ()
+        if station_id:
+            query += " WHERE station_id = ?"
+            args = (station_id,)
+        with self._lock:
+            rows = self._conn.execute(query + " ORDER BY time, station_id, variable", args).fetchall()
+        return [
+            StoredFlag(sid, datetime.fromtimestamp(t, UTC), Variable(var), value, tuple(kinds.split(",")))
+            for sid, t, var, value, kinds in rows
+        ]
 
     def counts(self) -> dict[str, tuple[int, datetime | None]]:
         """Per station: how many values are stored and the time of the newest one."""

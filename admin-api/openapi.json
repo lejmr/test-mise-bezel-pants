@@ -81,6 +81,43 @@
         "title": "QcReport",
         "type": "object"
       },
+      "StationFlag": {
+        "properties": {
+          "kinds": {
+            "items": {
+              "$ref": "#/components/schemas/Kind"
+            },
+            "title": "Kinds",
+            "type": "array"
+          },
+          "station_id": {
+            "title": "Station Id",
+            "type": "string"
+          },
+          "time": {
+            "format": "date-time",
+            "title": "Time",
+            "type": "string"
+          },
+          "value": {
+            "title": "Value",
+            "type": "number"
+          },
+          "variable": {
+            "title": "Variable",
+            "type": "string"
+          }
+        },
+        "required": [
+          "time",
+          "variable",
+          "value",
+          "kinds",
+          "station_id"
+        ],
+        "title": "StationFlag",
+        "type": "object"
+      },
       "ValidationError": {
         "properties": {
           "ctx": {
@@ -129,9 +166,60 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/flags": {
+      "get": {
+        "description": "Flags of the last QC run of every station (or of one), oldest first.",
+        "operationId": "flags_flags_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "station_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Station Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/StationFlag"
+                  },
+                  "title": "Response Flags Flags Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Flags"
+      }
+    },
     "/qc/{station_id}": {
       "post": {
-        "description": "Runs every check over the station's observations in the range and reports what they flag.",
+        "description": "Runs every check over the station's observations in the range; its flags replace the stored ones there.",
         "operationId": "qc_qc__station_id__post",
         "parameters": [
           {
