@@ -1,8 +1,10 @@
+from datetime import UTC, datetime
+
 from fastapi import FastAPI, HTTPException
 from pydantic import AwareDatetime, BaseModel
 
 from wxconfig import Settings, load
-from wxdb import Store, StoredFlag
+from wxdb import Correction, Store, StoredFlag
 
 from .corrections import Kind, propose, run_qc
 
@@ -83,19 +85,33 @@ def create_app(store: Store | None = None, settings: Settings | None = None) -> 
         )
         return Proposed(station_id=station_id, proposed=created)
 
+    def out(c: Correction) -> CorrectionOut:
+        return CorrectionOut(
+            id=c.id,
+            station_id=c.station_id,
+            time=c.time,
+            variable=c.variable.value,
+            original=c.original,
+            proposed=c.proposed,
+            status=c.status,
+        )
+
     @app.get("/corrections")
     def corrections(status: str | None = None, station_id: str | None = None) -> list[CorrectionOut]:
-        return [
-            CorrectionOut(
-                id=c.id,
-                station_id=c.station_id,
-                time=c.time,
-                variable=c.variable.value,
-                original=c.original,
-                proposed=c.proposed,
-                status=c.status,
-            )
-            for c in app.state.store.corrections(status, station_id)
-        ]
+        return [out(c) for c in app.state.store.corrections(status, station_id)]
+
+    def decide(correction_id: int, action: str) -> CorrectionOut:
+        decided = app.state.store.decide(correction_id, action, datetime.now(UTC))
+        if decided is None:
+            raise HTTPException(409, f"correction {correction_id} is not pending")
+        return out(decided)
+
+    @app.post("/corrections/{correction_id}/approve")
+    def approve(correction_id: int) -> CorrectionOut:
+        return decide(correction_id, "approved")
+
+    @app.post("/corrections/{correction_id}/reject")
+    def reject(correction_id: int) -> CorrectionOut:
+        return decide(correction_id, "rejected")
 
     return app
