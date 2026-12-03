@@ -2996,5 +2996,5 @@ source = { editable = "wxunits" }
 
 [[package]]
 name = "zig-hocon"
-version = "0.5.1"
+version = "0.5.2"
 source = { editable = "hocon-py" }
