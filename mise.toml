@@ -9,6 +9,9 @@ config_roots = ["*"]
 [monorepo.projects."custom:hocon"]
 root = "hocon"
 
+[monorepo.projects."custom:wxcalc"]
+root = "wxcalc"
+
 [settings.task]
 # compare sources by content: tests rewrite tracked files (fastapi/log.txt), zig build leaves unchanged outputs alone
 source_freshness_hash_contents = true
