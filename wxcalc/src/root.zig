@@ -67,6 +67,23 @@ export fn wx_heat_index(temp_c: f64, rh_pct: f64, out: *f64) c_int {
     return ok;
 }
 
+export fn wx_sea_level_pressure(station_hpa: f64, elevation_m: f64, temp_c: f64, out: *f64) c_int {
+    if (!(station_hpa > 0) or !(temp_c > -273.15) or !(elevation_m > -500)) return invalid_argument;
+    // Hypsometric reduction with the standard lapse rate (WMO No. 8, the formula of the international barometer).
+    const lapse = 0.0065 * elevation_m;
+    out.* = station_hpa * std.math.pow(f64, 1.0 - lapse / (temp_c + lapse + 273.15), -5.257);
+    return ok;
+}
+
+export fn wx_relative_humidity(temp_c: f64, dew_point_c: f64, out: *f64) c_int {
+    // A dew point above the air temperature means supersaturation, which a station does not report.
+    if (!(dew_point_c <= temp_c + 1e-9) or !(dew_point_c > -100)) return invalid_argument;
+    const a = 17.62;
+    const b = 243.12;
+    out.* = 100.0 * @exp(a * dew_point_c / (b + dew_point_c) - a * temp_c / (b + temp_c));
+    return ok;
+}
+
 const testing = std.testing;
 
 test "moving average uses shorter prefix windows at the start" {
@@ -142,4 +159,41 @@ test "heat index rejects humidity outside [0, 100]" {
     var h: f64 = undefined;
     try testing.expectEqual(invalid_argument, wx_heat_index(30, -1, &h));
     try testing.expectEqual(invalid_argument, wx_heat_index(30, 100.5, &h));
+}
+
+test "sea level pressure equals station pressure at sea level" {
+    var p: f64 = undefined;
+    try testing.expectEqual(ok, wx_sea_level_pressure(1013.25, 0, 15, &p));
+    try testing.expectApproxEqAbs(@as(f64, 1013.25), p, 1e-9);
+}
+
+test "sea level pressure of a station at 500 m is about 59 hPa higher" {
+    var p: f64 = undefined;
+    try testing.expectEqual(ok, wx_sea_level_pressure(955.0, 500, 10, &p));
+    try testing.expectApproxEqAbs(@as(f64, 1014.1), p, 0.5);
+}
+
+test "sea level pressure rejects non-positive pressure and impossible temperature" {
+    var p: f64 = undefined;
+    try testing.expectEqual(invalid_argument, wx_sea_level_pressure(0, 100, 10, &p));
+    try testing.expectEqual(invalid_argument, wx_sea_level_pressure(950, 100, -300, &p));
+}
+
+test "relative humidity is 100 percent when the dew point equals the temperature" {
+    var rh: f64 = undefined;
+    try testing.expectEqual(ok, wx_relative_humidity(12, 12, &rh));
+    try testing.expectApproxEqAbs(@as(f64, 100), rh, 1e-9);
+}
+
+test "relative humidity inverts the dew point" {
+    var d: f64 = undefined;
+    var rh: f64 = undefined;
+    try testing.expectEqual(ok, wx_dew_point(25, 60, &d));
+    try testing.expectEqual(ok, wx_relative_humidity(25, d, &rh));
+    try testing.expectApproxEqAbs(@as(f64, 60), rh, 1e-9);
+}
+
+test "relative humidity rejects a dew point above the temperature" {
+    var rh: f64 = undefined;
+    try testing.expectEqual(invalid_argument, wx_relative_humidity(10, 11, &rh));
 }
