@@ -1,11 +1,12 @@
 from datetime import datetime
 
 from fastapi import FastAPI, HTTPException
+from fastapi.responses import JSONResponse
 from pydantic import AwareDatetime, BaseModel, Field
 
 from wxconfig import Settings, load
 from wxdb import Store
-from wxmodel import Observation, Station, Variable
+from wxmodel import InvalidObservation, Observation, Station, Variable, check
 
 
 class Health(BaseModel):
@@ -33,6 +34,18 @@ class Batch(BaseModel):
     readings: list[Reading] = Field(min_length=1)
 
 
+class Problem(BaseModel):
+    index: int
+    variable: str
+    value: float
+    reason: str
+
+
+class Rejected(BaseModel):
+    detail: str
+    problems: list[Problem]
+
+
 class Stored(BaseModel):
     observations: int
     values: int
@@ -58,12 +71,27 @@ def create_app(store: Store | None = None, settings: Settings | None = None) -> 
     def put_station(station_id: str, body: StationIn) -> None:
         app.state.store.put_station(Station(station_id, **body.model_dump()))
 
-    @app.post("/observations", status_code=201)
-    def post_observations(batch: Batch) -> Stored:
-        """A batch of one station's readings. A variable left out was not measured, null means the reading failed."""
+    @app.post("/observations", status_code=201, response_model=Stored, responses={422: {"model": Rejected}})
+    def post_observations(batch: Batch) -> Stored | JSONResponse:
+        """A batch of one station's readings. A variable left out was not measured, null means the reading failed.
+
+        A physically impossible value rejects the whole batch: the station is broken, not the weather.
+        """
         if batch.station_id not in {s.id for s in app.state.store.stations()}:
             raise HTTPException(404, f"unknown station {batch.station_id}")
         observations = [_observation(batch.station_id, r) for r in batch.readings]
+        problems = []
+        for index, obs in enumerate(observations):
+            try:
+                check(obs)
+            except InvalidObservation as err:
+                problems += [
+                    Problem(index=index, variable=p.variable.value, value=p.value, reason=p.reason)
+                    for p in err.problems
+                ]
+        if problems:
+            rejected = Rejected(detail="implausible values", problems=problems)
+            return JSONResponse(rejected.model_dump(), status_code=422)
         return Stored(observations=len(observations), values=app.state.store.put_observations(observations))
 
     return app
