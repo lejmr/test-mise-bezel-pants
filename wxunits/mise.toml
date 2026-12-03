@@ -1,7 +1,0 @@
-[tasks]
-format.extends = "python-format"
-lint.extends = "python-lint"
-typecheck.extends = "python-typecheck"
-test.extends = "python-test"
-build.extends = "python-build"
-validate.extends = "python-validate"

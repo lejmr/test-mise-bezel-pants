@@ -1,6 +1,6 @@
 import pytest
 
-from wxunits import UnknownUnit, parse, to_base
+from wxtransform.units import UnknownUnit, parse, to_base
 
 
 @pytest.mark.parametrize(

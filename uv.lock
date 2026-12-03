@@ -20,7 +20,6 @@ members = [
     "wxmodel",
     "wxstore",
     "wxtransform",
-    "wxunits",
     "zig-hocon",
 ]
 constraints = [{ name = "sentry-sdk", specifier = "<3" }]
@@ -2998,19 +2997,10 @@ version = "0.1.0"
 source = { editable = "wxtransform" }
 dependencies = [
     { name = "wxmodel" },
-    { name = "wxunits" },
 ]
 
 [package.metadata]
-requires-dist = [
-    { name = "wxmodel", editable = "wxmodel" },
-    { name = "wxunits", editable = "wxunits" },
-]
-
-[[package]]
-name = "wxunits"
-version = "0.1.0"
-source = { editable = "wxunits" }
+requires-dist = [{ name = "wxmodel", editable = "wxmodel" }]
 
 [[package]]
 name = "zig-hocon"
