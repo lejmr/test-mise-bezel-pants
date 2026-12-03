@@ -112,6 +112,15 @@ pub export fn wx_precip_intensity(mm_per_hour: f64, out: *c_int) c_int {
     return ok;
 }
 
+/// Apparent temperature (Steadman, as the Australian Bureau of Meteorology uses it): the air temperature adjusted for
+/// humidity and wind, without solar radiation.
+pub export fn wx_apparent_temperature(temp_c: f64, rh_pct: f64, wind_ms: f64, out: *f64) c_int {
+    if (!(rh_pct >= 0 and rh_pct <= 100) or !(wind_ms >= 0)) return invalid_argument;
+    const vapour_hpa = rh_pct / 100.0 * 6.105 * @exp(17.27 * temp_c / (237.7 + temp_c));
+    out.* = temp_c + 0.33 * vapour_hpa - 0.70 * wind_ms - 4.00;
+    return ok;
+}
+
 const testing = std.testing;
 
 test "moving average uses shorter prefix windows at the start" {
@@ -263,4 +272,14 @@ test "precipitation intensity classes" {
         try testing.expectEqual(class, c);
     }
     try testing.expectEqual(invalid_argument, wx_precip_intensity(-1, &c));
+}
+
+test "apparent temperature: humid and calm feels warmer, dry and windy colder" {
+    var humid: f64 = undefined;
+    var windy: f64 = undefined;
+    try testing.expectEqual(ok, wx_apparent_temperature(30, 80, 0, &humid));
+    try testing.expectEqual(ok, wx_apparent_temperature(10, 40, 10, &windy));
+    try testing.expectApproxEqAbs(@as(f64, 37.2), humid, 0.1);
+    try testing.expectApproxEqAbs(@as(f64, 0.6), windy, 0.1);
+    try testing.expectEqual(invalid_argument, wx_apparent_temperature(10, 40, -1, &windy));
 }

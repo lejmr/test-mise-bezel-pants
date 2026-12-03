@@ -45,6 +45,9 @@ int wx_wind_mean(const double *speed_ms, const double *direction_deg, size_t n, 
    mm_per_hour >= 0. */
 int wx_precip_intensity(double mm_per_hour, int *out);
 
+/* Steadman's apparent temperature (no radiation): rh_pct in [0, 100], wind_ms >= 0. */
+int wx_apparent_temperature(double temp_c, double rh_pct, double wind_ms, double *out);
+
 #ifdef __cplusplus
 }
 #endif
