@@ -1,0 +1,23 @@
+[project]
+name = "wxcli"
+version = "0.1.0"
+description = "The wx command: stations and daily summaries from the database, for operators at a terminal"
+readme = "README.md"
+requires-python = ">=3.13"
+dependencies = ["wxconfig", "wxmodel", "wxstore", "wxtransform"]
+
+[project.scripts]
+wx = "wxcli.main:main"
+
+[tool.uv.sources]
+wxconfig = { workspace = true }
+wxmodel = { workspace = true }
+wxstore = { workspace = true }
+wxtransform = { workspace = true }
+
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/wxcli"]
