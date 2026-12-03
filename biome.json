@@ -1,0 +1,5 @@
+{
+  "formatter": { "indentStyle": "space", "indentWidth": 2, "lineWidth": 110 },
+  "linter": { "rules": { "style": { "noNonNullAssertion": "off" } } },
+  "files": { "includes": ["**/src/**", "**/*.ts", "**/*.json", "!**/src/generated", "!**/dist", "!**/node_modules"] }
+}
