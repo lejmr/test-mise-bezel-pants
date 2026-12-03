@@ -1,8 +1,10 @@
+import csv
+import io
 from datetime import datetime
 
-from fastapi import FastAPI, HTTPException
+from fastapi import Body, FastAPI, HTTPException
 from fastapi.responses import JSONResponse
-from pydantic import AwareDatetime, BaseModel, Field
+from pydantic import AwareDatetime, BaseModel, Field, ValidationError
 
 from wxconfig import Settings, load
 from wxdb import Store
@@ -72,6 +74,26 @@ def create_app(store: Store | None = None, settings: Settings | None = None) -> 
     @app.get("/healthz")
     def healthz() -> Health:
         return Health(status="ok", stations=len(app.state.store.stations()))
+
+    @app.post(
+        "/stations/{station_id}/observations.csv",
+        status_code=201,
+        response_model=Stored,
+        responses={422: {"model": Rejected}},
+        openapi_extra={"requestBody": {"content": {"text/csv": {"schema": {"type": "string"}}}, "required": True}},
+    )
+    def post_csv(station_id: str, body: bytes = Body(media_type="text/csv")) -> Stored | JSONResponse:
+        """The same batch as CSV with a header row: `time` and any of the variable columns; an empty cell is null."""
+        try:
+            rows = list(csv.DictReader(io.StringIO(body.decode("utf-8"))))
+        except UnicodeDecodeError as err:
+            raise HTTPException(400, "CSV must be UTF-8") from err
+        readings = [{k: (v if v != "" else None) for k, v in row.items()} for row in rows]
+        try:
+            batch = Batch.model_validate({"station_id": station_id, "readings": readings})
+        except ValidationError as err:
+            raise HTTPException(422, err.errors(include_url=False, include_context=False)) from err
+        return post_observations(batch)
 
     @app.get("/ingest/stats")
     def ingest_stats() -> list[StationStats]:
