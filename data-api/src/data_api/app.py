@@ -6,8 +6,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import AwareDatetime, BaseModel
 
 from wxconfig import Settings, load
-from wxdb import Store
 from wxmodel import Observation, Variable
+from wxstore import Store
 from wxtransform import derive, precip_intensity, resample
 
 

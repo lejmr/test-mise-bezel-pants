@@ -5,8 +5,8 @@ from fastapi.testclient import TestClient
 
 from data_api import create_app
 from wxconfig import load
-from wxdb import Store
 from wxmodel import Observation, Station, Variable
+from wxstore import Store
 
 T0 = datetime(2026, 11, 1, tzinfo=UTC)
 

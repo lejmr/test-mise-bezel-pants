@@ -3,7 +3,7 @@ from fastapi.testclient import TestClient
 
 from ingest_api import create_app
 from wxconfig import load
-from wxdb import Store
+from wxstore import Store
 
 
 @pytest.fixture
