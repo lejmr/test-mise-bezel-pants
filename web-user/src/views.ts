@@ -1,10 +1,11 @@
-import type { Point, Quality, Station } from "@wx/client";
+import type { Point, Quality, Station, StationSummary } from "@wx/client";
 import { escapeHtml, formatTime, formatValue, LABELS, lineChart, table } from "@wx/ui";
 
-export function stationList(stations: Station[]): string {
+export function stationList(stations: StationSummary[]): string {
   return `<h1>Stanice</h1>${table(stations, [
     { header: "Stanice", cell: (s) => s.name, href: (s) => `#/station/${encodeURIComponent(s.id)}` },
     { header: "Nadmořská výška", cell: (s) => `${s.elevation_m.toFixed(0)} m`, align: "right" },
+    { header: "Poslední měření", cell: (s) => (s.newest ? formatTime(s.newest) : "–") },
   ])}`;
 }
 
