@@ -24,13 +24,13 @@ def zig_toolchain(version, **downloads):
     )
 
 
-def zig_member(version="0.17.1"):
+def zig_member(version="0.17.1", dependencies=()):
     """A Zig package, its native checks run in its directory over all of its files: `fmt` (zig fmt --check; a test,
     as a linter it could not reach the named caches), `test` (zig build test) and `build` (zig build
-    -Doptimize=ReleaseFast, `pants package`)."""
+    -Doptimize=ReleaseFast, `pants package`). `dependencies`: the sources of its build.zig.zon path dependencies."""
     files(name="sources", sources=["**/*", "!BUILD"])
     common = dict(
-        execution_dependencies=[":sources", f"//tools:zig-{version}"],
+        execution_dependencies=[":sources", f"//tools:zig-{version}", *dependencies],
         tools=["mkdir", "tar", "ln", "rm", "sh"],  # sh: hocon's build.zig runs the CLI through it
         extra_env_vars=["HOME", "XDG_CACHE_HOME"],
         timeout=900,
