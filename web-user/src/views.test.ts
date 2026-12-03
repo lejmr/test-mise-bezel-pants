@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { failure, stationList, stationPage, stepLinks } from "./views.ts";
+import { failure, qualityBadge, stationList, stationPage, stepLinks } from "./views.ts";
 
 const praha = { id: "praha", name: "Praha-Libuš", latitude: 50, longitude: 14.4, elevation_m: 302 };
 
@@ -45,4 +45,21 @@ test("the current step is not a link, the others are", () => {
   expect(nav).toContain("<strong>Hodinové průměry</strong>");
   expect(nav).toContain('<a href="#/station/praha">Měření</a>');
   expect(nav).toContain('<a href="#/station/praha?step=360">Šestihodinové průměry</a>');
+});
+
+test("quality badge", () => {
+  expect(qualityBadge({ station_id: "praha", values: 200, flagged: 4, corrected: 3 })).toContain(
+    "3 hodnot opraveno operátorem (1.5 %)",
+  );
+  expect(qualityBadge({ station_id: "praha", values: 10, flagged: 0, corrected: 0 })).toContain("Bez oprav");
+  expect(qualityBadge({ station_id: "praha", values: 0, flagged: 0, corrected: 0 })).toBe("");
+});
+
+test("a chart per measured variable, corrected values marked", () => {
+  const fixed = { ...point, time: "2026-11-01T11:00:00Z", corrected: ["temp_c"] };
+  const html = stationPage(praha, [point, fixed], point);
+  expect(html).toContain("<h2>Teplota</h2>");
+  expect(html).toContain("<h2>Vlhkost</h2>");
+  expect(html).not.toContain("<h2>Vítr</h2>");
+  expect(html.match(/<circle /g)?.length).toBe(1);
 });
