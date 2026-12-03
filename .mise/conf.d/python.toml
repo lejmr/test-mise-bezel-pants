@@ -31,6 +31,8 @@ run = "uv run --no-sync python -m pytest -q -p no:cacheprovider"
 sources = ["@group:root", "@group:{{ config_root | split(pat='/') | last }}", "@group:ignored"]
 
 [task_templates.python-build]
+# after sync: both build the member in its source tree (pdm-backend), in parallel they clobber each other
+depends = ["//:sync"]
 run = "uv build --wheel"
 sources = ["@group:root", "@group:{{ config_root | split(pat='/') | last }}", "@group:ignored"]
 

@@ -16,6 +16,8 @@ root = "wxcalc"
 experimental = true
 
 [settings.task]
+# prefix mode prints the label and the line in two writes, so parallel tasks splice lines; keep-order does not
+output = "keep-order"
 # compare sources by content: tests rewrite tracked files (fastapi/log.txt), zig build leaves unchanged outputs alone
 source_freshness_hash_contents = true
 
@@ -27,11 +29,12 @@ cascade = true
 
 [task_config.input_groups]
 root = ["*"]
-ignored = ["!**/.zig-cache/**", "!**/zig-out/**", "!**/__pycache__/**", "!**/.ruff_cache/**", "!**/.pdm-build/**", "!**/build/**", "!**/*.egg-info/**", "!**/dist/**", "!**/node_modules/**"]
+ignored = ["!**/.zig-cache/**", "!**/zig-out/**", "!**/__pycache__/**", "!**/.ruff_cache/**", "!**/.pdm-build/**", "!**/build/**", "!**/*.egg-info/**", "!**/dist/**", "!**/node_modules/**", "!fastapi/coverage/**"]
 hocon = ["hocon/**"]
 wxcalc = ["wxcalc/**"]
 wxmodel = ["wxmodel/**"]
 wxunits = ["wxunits/**"]
+fastapi = ["fastapi/**"]
 
 [tools]
 zig = "0.17.1"
