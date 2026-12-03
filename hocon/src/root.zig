@@ -945,20 +945,6 @@ test "diagnostics.UnsupportedConcatenation from +=" {
     });
 }
 
-// The number errors from #6 point at the start of the word that is not a JSON
-// number, also when it is not the first word of the value.
-// java ⚠️ lenient (a string) · pyhocon ⚠️ lenient · spec ✓
-test "diagnostics.LeadingZeroIsNotAJsonNumber" {
-    try expectCarets(&.{
-        \\a = 01
-        \\    ^ LeadingZeroIsNotAJsonNumber
-        ,
-        \\a = my cat is 01
-        \\              ^ LeadingZeroIsNotAJsonNumber
-        ,
-    });
-}
-
 // A HOCON file is UTF-8 (spec L117): the first byte that is not, quoted or
 // not, wherever it stands. Written with `\x` escapes, which a multiline string
 // does not have.
@@ -978,39 +964,33 @@ test "diagnostics.InvalidUtf8" {
     });
 }
 
-// java ⚠️ lenient · pyhocon ⚠️ lenient · spec ✓
-test "diagnostics.HyphenIsNotAJsonNumber" {
-    try expectCarets(&.{
-        \\a = -foo
-        \\    ^ HyphenIsNotAJsonNumber
-        ,
-    });
-}
-
-// java ⚠️ lenient · pyhocon ⚠️ lenient · spec ✓
+// The number error points at the start of the word, also when it is not the
+// first word of the value. A word that is no number is text since 2026-10-25
+// (`01`, `-foo`, `-.5`), so a `+` outside a number is the one way to it.
+// java ⚠️ lenient on `-.5e+1` (-5) · pyhocon ⚠️ lenient · spec ✓
 test "diagnostics.BadNumber" {
     try expectCarets(&.{
-        \\a = 1.
+        \\a = -.5e+1
         \\    ^ BadNumber
         ,
-        \\a { b = -.33 }
-        \\        ^ BadNumber
+        \\a = my cat is -.5e+1
+        \\              ^ BadNumber
         ,
     });
 }
 
-// A `+` outside the exponent of a number, in a value, a key or a path: the word
-// it is in. java ✓ (Parse error, same line) · pyhocon ✓ on the first two rows,
-// the third is Unresolved there · spec ✓
+// A `+` after the number JSON reads, in a value, a key or a path: the word it
+// is in. `1e+5.x` is no error since 2026-10-25, so the rows use `1e+5e+5`.
+// java ✓ (Parse error, same line) · pyhocon ⚠️ reads a number · spec ✓
 test "diagnostics.BadNumber a + that is no exponent" {
     try expectCarets(&.{
-        \\a = tea 1e+5.x
+        \\a = tea 1e+5e+5
         \\        ^ BadNumber
         ,
-        \\a { 1e+5.5 = 1 }
+        \\a { 1e+5e+5 = 1 }
         \\    ^ BadNumber
         ,
-        \\a = ${1e+5.x}
+        \\a = ${1e+5e+5}
         \\      ^ BadNumber
         ,
     });
@@ -1490,6 +1470,25 @@ test "diagnostics.UnexpectedToken where a member begins" {
         ,
         \\a = 1
         \\${b} = 2
+        \\^ UnexpectedToken
+        ,
+    });
+}
+
+// A comma after a braced root: the root is no field and no element, so the
+// one trailing comma does not apply to it (commas/015–016).
+// java ✓ (Document has trailing tokens, same line) · pyhocon ✗ accepts
+// both · spec ✓
+test "diagnostics.UnexpectedToken at a comma after the root" {
+    try expectCarets(&.{
+        \\{a = 1},
+        \\       ^ UnexpectedToken
+        ,
+        \\[1, 2],
+        \\      ^ UnexpectedToken
+        ,
+        \\{a = 1}
+        \\,
         \\^ UnexpectedToken
         ,
     });

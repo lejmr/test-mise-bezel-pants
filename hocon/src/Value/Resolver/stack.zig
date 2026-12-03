@@ -48,6 +48,8 @@ pub const Field = struct {
     // `below` merged, worked out on the first path that needs it.
     merged: ?Value = null,
     progress: enum { todo, busy, done } = .todo,
+    // The field resolved anew inside a look-back its own ref led to (`seen`).
+    again: ?*Value = null,
 };
 
 // Resolves the value of a field and stores it back, so the next ref there
@@ -55,16 +57,30 @@ pub const Field = struct {
 pub fn resolveField(state: *Resolver, place: *Value) Error!?Value {
     const gpa = state.gpa;
     if (state.kept.contains(place)) return place.*;
+    if (state.walked.get(place)) |val| {
+        place.* = val;
+        return val;
+    }
+    if (state.vanished.get(place)) |by_cycle| {
+        if (by_cycle) state.cycles += 1;
+        return null;
+    }
+    const cycles = state.cycles;
     // A field written once is a stack of one.
     const one = [_]Value{place.*};
     const val = switch (place.*) {
         .stack => |layers| try state.resolveStack(place, layers),
         .ref, .pending => try state.resolveStack(place, &one),
         else => try state.resolveValue(place.*),
-    } orelse return null;
-    place.* = val;
-    if (waits(val)) try state.kept.put(gpa, place, {});
-    return val;
+    } orelse {
+        try state.vanished.put(gpa, place, state.cycles > cycles);
+        return null;
+    };
+    // Walked again inside a look-back meanwhile: that is its value.
+    const value = state.walked.get(place) orelse val;
+    place.* = value;
+    if (waits(value)) try state.kept.put(gpa, place, {});
+    return value;
 }
 
 // The layers of a field, from the top: the top one decides, and the ones
@@ -102,9 +118,17 @@ pub fn resolveStack(state: *Resolver, place: *Value, layers: []const Value) Erro
         .ref, .pending => {
             // A list next to an object: a list, which hides what is below.
             if (!looksBack(top)) return try state.resolveValue(top);
+            if (try resolveObjectAfterRef(state, place, top, below)) |val| return val;
             try state.fields.append(gpa, .{ .place = place, .below = below });
             const val = if (top == .ref) try state.resolveRef(top.ref, true) else try state.resolveValue(top);
             const field = state.fields.pop().?;
+            // What it was resolved to in there is its value: a substitution
+            // is resolved once (spec L884), so `a` is 1 whichever field goes
+            // first.
+            if (field.again) |again| switch (again.*) {
+                .ref, .pending, .stack => {},
+                else => return again.*,
+            };
             // `.keep`: a self-reference, already the layers below over its
             // fallback (`resolveRef`).
             if (val != null and val.? == .stack) return val;
@@ -112,6 +136,12 @@ pub fn resolveStack(state: *Resolver, place: *Value, layers: []const Value) Erro
             // Gone, or an object that merges onto what was below: then that
             // counts. So does what is below a top that waits, to fall back to.
             if (val != null and val.? != .object and !waits(val.?)) return val;
+            // An object: merged onto what was below before either is resolved
+            // further, as an object layer is, so a field it hides there is
+            // never evaluated (spec L776). Unless a self-reference has
+            // resolved what was below already.
+            if (val != null and !waits(val.?) and field.progress != .done and mergeable(below))
+                return try state.resolveObjectLayer(place, val.?, below);
             const under = if (field.progress == .done)
                 field.merged
             else if (val != null and !waits(val.?) and !mergeable(below))
@@ -135,9 +165,66 @@ pub fn resolveStack(state: *Resolver, place: *Value, layers: []const Value) Erro
 
 // An object layer of a field: merged onto the layers below, then resolved.
 pub noinline fn resolveObjectLayer(state: *Resolver, place: *Value, top: Value, below: []const Value) Error!?Value {
+    const under = if (mergeable(below)) try mergedBelow(state, place, below) else null;
+    return try objectOnto(state, place, top, below, under);
+}
+
+// What the layers give for an object to merge onto, with the objects among
+// them as written: a ref is resolved, to know whether it merges, but an
+// object waits for the layers over it, so a field one of them hides is never
+// evaluated (spec L776): `p : { a : ${y} }`, `p : ${x}` with `x.a` set.
+// Where that cannot be told yet, everything is resolved.
+fn mergedBelow(state: *Resolver, place: *Value, layers: []const Value) Error!?Value {
+    const gpa = state.gpa;
+    const top = layers[layers.len - 1];
+    var object = top;
+    var front = layers[0 .. layers.len - 1];
+    if (objectAfterRef(top)) |split| {
+        object = split.object;
+        front = try std.mem.concat(gpa, Value, &.{ front, &.{split.front} });
+    } else if (top != .object) return try state.resolveStack(place, layers);
+    const under = if (mergeable(front)) try mergedBelow(state, place, front) else null;
+    const u = under orelse return object;
+    // Hidden by a plain object; but what it is next to a concatenation, or
+    // whether it merges under `.keep`, is for `resolveStack` to say.
+    if (u != .object or waits(u)) {
+        if (top == .object and !waits(u)) return object;
+        return try state.resolveStack(place, layers);
+    }
+    var merged = u;
+    try merged.update(gpa, object);
+    return merged;
+}
+
+// `${x} { … }`: the object merges onto what the parts in front of it give
+// (spec L398), the same as if it were written as a field of its own over
+// them. So it is resolved as that layer, and a self-reference in it looks
+// back at them, a path into it sees the merged object. Null when they give
+// a list or text, or `.keep` leaves them waiting: then it is a
+// concatenation, joined in `resolvePending` once the object is resolved.
+noinline fn resolveObjectAfterRef(state: *Resolver, place: *Value, top: Value, below: []const Value) Error!?Value {
+    const gpa = state.gpa;
+    const split = objectAfterRef(top) orelse return null;
+    const layers = try std.mem.concat(gpa, Value, &.{ below, &.{split.front} });
+    const under = try state.resolveStack(place, layers);
+    if (under) |u| if (u != .object or waits(u)) return null;
+    return try objectOnto(state, place, split.object, layers, under);
+}
+
+// `${x} { … }` as what is in front of the object and the object.
+fn objectAfterRef(top: Value) ?struct { front: Value, object: Value } {
+    if (top != .pending) return null;
+    const parts = top.pending;
+    const object = parts[parts.len - 1].value;
+    if (object != .object or !looksBack(top)) return null;
+    const front: Value = if (parts.len == 2) parts[0].value else .{ .pending = parts[0 .. parts.len - 1] };
+    return .{ .front = front, .object = object };
+}
+
+// An object layer over what the layers below it resolved to, `under`.
+fn objectOnto(state: *Resolver, place: *Value, top: Value, below: []const Value, under: ?Value) Error!?Value {
     const gpa = state.gpa;
     var merged = top;
-    const under = if (mergeable(below)) try state.resolveStack(place, below) else null;
     if (under) |u| if (u == .object) {
         merged = u;
         try merged.update(gpa, top);
@@ -173,6 +260,12 @@ fn looksBack(value: Value) bool {
 fn mergeable(layers: []const Value) bool {
     if (layers.len == 0) return false;
     const top = layers[layers.len - 1];
+    // With a list in it a concatenation is a list or an error, never an
+    // object (spec L384), so an object over it hides it, and it is never
+    // evaluated (L778): `c = [1] ${x}`, `c = { a = 1 }`.
+    if (top == .pending) for (top.pending) |part| {
+        if (part.value == .array) return false;
+    };
     return top == .object or looksBack(top);
 }
 
@@ -180,7 +273,9 @@ fn mergeable(layers: []const Value) bool {
 // resolved (see `Field`). With nothing below, a ref back to the field it is
 // in finds nothing, as if it named a missing path; one that came round
 // through another field is a cycle, unless it is optional.
-pub fn seen(state: *Resolver, place: *Value, ref: Ref) Error!?*Value {
+//
+// `whole`: the path ends at the place, rather than going on through it.
+pub fn seen(state: *Resolver, place: *Value, ref: Ref, whole: bool) Error!?*Value {
     const gpa = state.gpa;
     var i = state.fields.items.len;
     while (i > 0) {
@@ -190,23 +285,60 @@ pub fn seen(state: *Resolver, place: *Value, ref: Ref) Error!?*Value {
         if (field.object) |object| return object;
 
         switch (field.progress) {
-            .done => {},
+            // Its own self-reference found nothing below: a required ref that
+            // comes round through another field to it has nothing to look
+            // back at either, a cycle as for `.todo` below, which an optional
+            // on the way may break. `e += ${?c}`, `c = ${e}`. An optional one
+            // finds nothing, as it did, and so does a path going on through
+            // the field: an include's ref inside the field's own value looks
+            // there first, and on to the environment.
+            .done => if (whole and field.merged == null and i + 1 < state.fields.items.len and !ref.flags.optional) {
+                state.markBreaking(state.visitingAt(place) orelse 0);
+                state.err_pos.* = ref.at();
+                return Error.SubstitutionCycle;
+            },
             // `a = [${a}], a = ${?a}`: the layers below lead back here.
             .busy => {
+                const at = state.visitingAt(place) orelse 0;
+                // The optional that came round finds nothing. One around it
+                // that is looking back at these layers is not on this cycle:
+                // `a = [{ b += 1 }]`, `a += 3` keeps the list.
                 if (ref.flags.optional) {
                     state.cycles += 1;
                     return null;
                 }
+                state.markBreaking(at);
                 state.err_pos.* = ref.at();
                 return Error.SubstitutionCycle;
             },
             .todo => {
                 if (field.below.len == 0 and i + 1 < state.fields.items.len) {
+                    // `a = ${p}`, `p = 1`, `p = ${a}x`, from a: the cycle came
+                    // round through p, which has a value below to look back at,
+                    // so it breaks there (spec L659): a is resolved anew, and in
+                    // it p is the 1.
+                    // Once: a second time round, the value it was resolved
+                    // to would not be the one its look-back saw.
+                    if (field.again == null and looksBackAfter(state, i)) {
+                        const again = try gpa.create(Value);
+                        again.* = place.*;
+                        field.again = again;
+                        return again;
+                    }
+                    // An optional that began after the field is on the cycle.
+                    const at = state.visitingAt(place) orelse 0;
                     if (!ref.flags.optional) {
+                        state.markBreaking(at);
                         state.err_pos.* = ref.at();
                         return Error.SubstitutionCycle;
                     }
-                    state.cycles += 1;
+                    // Inside the field's own look-back, a layer above this one
+                    // busy, it is that look-back's business, not a way back
+                    // round to it: `x = … { n += 1 } …`, `x = ${?x.q} {}`.
+                    const looking_back = for (state.fields.items[0..i]) |f| {
+                        if (f.place == place and f.progress == .busy) break true;
+                    } else false;
+                    if (looking_back) state.cycles += 1 else state.closeAt(at);
                 }
                 const below = field.below;
                 // An object that hides the layers under it: the path goes
@@ -230,6 +362,14 @@ pub fn seen(state: *Resolver, place: *Value, ref: Ref) Error!?*Value {
         return try state.placeFor(state.fields.items[i].merged orelse return null);
     }
     return place;
+}
+
+// Whether a field resolved after the i-th one looks back at layers below it.
+fn looksBackAfter(state: *Resolver, i: usize) bool {
+    for (state.fields.items[i + 1 ..]) |later| {
+        if (later.below.len > 0 and later.object == null and later.progress == .todo) return true;
+    }
+    return false;
 }
 
 // ---------------------------------------------------------------------------
@@ -445,6 +585,20 @@ test "resolve.a hidden value is never evaluated" {
         .bad("a = { b = ${nope} }\nr = {}\na = ${r}"),
     });
 }
+// self-referential-examples/031–033 · java ✓ (⚠️ second row, it evaluates
+// `${missing}`; lightbend/config#812) · pyhocon ✓ (hangs on the last) · spec ✓
+// — the layers merge before they are resolved (`mergedBelow`): a field the
+// object on top hides is never evaluated (spec L776), and a reference in the
+// object below looks forward at the merged value.
+test "resolve.layers merge before they are resolved" {
+    try expectAllResolved(&.{
+        .ok("p : { a : ${y} }\np : ${x}\nx : { a : 42 }", "{\"p\":{\"a\":42},\"x\":{\"a\":42}}"),
+        .ok("base = {}\nchild = ${base} { foo = ${missing} }\nchild.foo = x", "{\"base\":{},\"child\":{\"foo\":\"x\"}}"),
+        .ok("bar : { foo : 42, baz : ${bar.foo} }\nbar : ${r}\nr = { foo : 43 }", "{\"bar\":{\"foo\":43,\"baz\":43},\"r\":{\"foo\":43}}"),
+        // what is not hidden is still evaluated
+        .bad("p : { a : ${y}, b : 1 }\np : ${x}\nx : { b : 2 }"),
+    });
+}
 // java ✓ · pyhocon ✓ · spec ✓ — an object layer is not self-referential: a
 // path into it looks forward, at the object merged onto the layers below, so
 // `y` sees this layer's `x` when it has one and the one below when it has not.
@@ -452,6 +606,25 @@ test "resolve.an object layer looks forward" {
     try expectAllResolved(&.{
         .ok("a = ${b}\na = { x = 2, y = ${a.x} }\nb = { x = 1 }", "{\"a\":{\"x\":2,\"y\":2},\"b\":{\"x\":1}}"),
         .ok("a = ${b}\na = { y = ${a.x} }\nb = { x = 1 }", "{\"a\":{\"x\":1,\"y\":1},\"b\":{\"x\":1}}"),
+    });
+}
+// plus-equals-field-separator/009–012, self-referential-examples/027–030 ·
+// java ⚠️ on the first four rows: `[four]` (lightbend/config#608) and a cycle
+// for the rest (#586, #728) · pyhocon ⚠️ `" four"` on the first, WrongType on
+// the list · spec ✓ — an object after a substitution merges onto what it
+// gives (spec L398), the same as two fields: a self-reference in it looks back
+// at that, a path into it sees the merged object, and the lot merges onto what
+// the key held before. Next to a list it is still a list.
+test "resolve.an object after a substitution is a layer over it" {
+    try expectAllResolved(&.{
+        .ok("x { arr = [one] }\ntop : ${x} { arr += four }", "{\"x\":{\"arr\":[\"one\"]},\"top\":{\"arr\":[\"one\",\"four\"]}}"),
+        .ok("d { x = [0] }\nc : ${d} { x : ${c.x} [1, 2] }", "{\"d\":{\"x\":[0]},\"c\":{\"x\":[0,1,2]}}"),
+        .ok("mixin { hello = world }\na = ${mixin} { y = ${a.hello} }", "{\"mixin\":{\"hello\":\"world\"},\"a\":{\"hello\":\"world\",\"y\":\"world\"}}"),
+        .ok("x { n = 1 }\ntop = ${x} { n = 2, seen = ${top.n} }", "{\"x\":{\"n\":1},\"top\":{\"n\":2,\"seen\":2}}"),
+        .ok("a = { q = 1 }\nx = { p = 2 }\na = ${x} { r = ${a.q} }", "{\"a\":{\"q\":1,\"p\":2,\"r\":1},\"x\":{\"p\":2}}"),
+        .ok("a = { q = 1 }\na = ${a} { c = ${a.q} }", "{\"a\":{\"q\":1,\"c\":1}}"),
+        .ok("a = ${?nope} { c = 1 }", "{\"a\":{\"c\":1}}"),
+        .ok("x = [1]\na = ${x} { \"0\" : y }", "{\"x\":[1],\"a\":[1,\"y\"]}"),
     });
 }
 // java ✓ (⚠️ refuses the last two) · pyhocon ⚠️ · spec ✓ — `a += b` is
