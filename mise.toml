@@ -1,5 +1,24 @@
-# Tools of the wx monorepo, pinned; `mise install` fetches them. Tasks come with the members.
+# Tools of the wx monorepo, pinned; `mise install` fetches them. Each member's mise.toml declares its checks as tasks.
+monorepo_root = true
+
+[monorepo]
+affected_ignore = ["/README.md", "/variant.toml", "/.gitignore"]
+config_roots = ["*"]
+
+[vars]
+# the repository root: the templates name its files in `sources`, for members one (wxmodel) or two (services/data-api)
+# levels deep
+root = "{{ config_root }}"
+
 [tools]
 zig = "0.17.1"
 uv = "0.13.10"
 bun = "1.4.5"
+
+[tasks.validate]
+description = "Every check of every member"
+depends = ["//...:validate"]
+
+[tasks.build]
+description = "Build every member"
+depends = ["//...:build"]
