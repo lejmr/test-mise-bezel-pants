@@ -4,6 +4,7 @@ const std = @import("std");
 const wxcalc = @import("wxcalc");
 
 pub const flag_step: u8 = 1;
+pub const flag_flatline: u8 = 2;
 
 const ok = wxcalc.ok;
 const invalid_argument = wxcalc.invalid_argument;
@@ -25,6 +26,35 @@ pub export fn wxqc_step(values: [*]const f64, times_s: [*]const i64, n: usize, m
             if (@abs(values[i] - values[p]) > max_per_hour * @max(hours, 1.0 / 60.0)) flags[i] |= flag_step;
         }
         prev = i;
+    }
+    return ok;
+}
+
+/// Flags every reading of a run of equal present values that lasts at least `min_duration_s`: a stuck sensor.
+/// Missing readings inside a run do not break it. Precipitation, which is legitimately zero for days, should not be
+/// checked this way.
+pub export fn wxqc_flatline(values: [*]const f64, times_s: [*]const i64, n: usize, min_duration_s: i64, flags: [*]u8) c_int {
+    if (min_duration_s <= 0) return invalid_argument;
+    var start: ?usize = null; // first reading of the current run
+    var last: usize = 0; // last present reading of the current run
+    var i: usize = 0;
+    while (i <= n) : (i += 1) {
+        if (i > 0 and i < n and times_s[i] <= times_s[i - 1]) return invalid_argument;
+        const ends = i == n or (!missing(values[i]) and start != null and values[i] != values[start.?]);
+        if (ends) {
+            if (start) |s| {
+                if (times_s[last] - times_s[s] >= min_duration_s) {
+                    for (s..last + 1) |j| {
+                        if (!missing(values[j])) flags[j] |= flag_flatline;
+                    }
+                }
+            }
+            start = null;
+        }
+        if (i < n and !missing(values[i])) {
+            if (start == null) start = i;
+            last = i;
+        }
     }
     return ok;
 }
@@ -68,4 +98,35 @@ test "times that do not increase and a non-positive limit are invalid" {
     var f: [2]u8 = @splat(0);
     try testing.expectEqual(invalid_argument, wxqc_step(&v, &t, 2, 8, &f));
     try testing.expectEqual(invalid_argument, wxqc_step(&v, &hourly(2), 2, 0, &f));
+}
+
+test "a value repeated for six hours is a flatline" {
+    const v = [_]f64{ 3, 4, 4, 4, 4, 4, 4, 4, 5 };
+    const t = hourly(9);
+    var f: [9]u8 = @splat(0);
+    try testing.expectEqual(ok, wxqc_flatline(&v, &t, 9, 6 * 3600, &f));
+    try testing.expectEqualSlices(u8, &.{ 0, 2, 2, 2, 2, 2, 2, 2, 0 }, &f);
+}
+
+test "a shorter run is not a flatline" {
+    const v = [_]f64{ 4, 4, 4, 5 };
+    const t = hourly(4);
+    var f: [4]u8 = @splat(0);
+    try testing.expectEqual(ok, wxqc_flatline(&v, &t, 4, 6 * 3600, &f));
+    try testing.expectEqualSlices(u8, &.{ 0, 0, 0, 0 }, &f);
+}
+
+test "missing readings inside a run neither break it nor get flagged" {
+    const v = [_]f64{ 7, nan, 7, nan, 7 };
+    const t = [_]i64{ 0, 3600, 7200, 10800, 21600 };
+    var f: [5]u8 = @splat(0);
+    try testing.expectEqual(ok, wxqc_flatline(&v, &t, 5, 6 * 3600, &f));
+    try testing.expectEqualSlices(u8, &.{ 2, 0, 2, 0, 2 }, &f);
+}
+
+test "flatline rejects a non-positive duration" {
+    const v = [_]f64{1};
+    const t = [_]i64{0};
+    var f: [1]u8 = @splat(0);
+    try testing.expectEqual(invalid_argument, wxqc_flatline(&v, &t, 1, 0, &f));
 }
