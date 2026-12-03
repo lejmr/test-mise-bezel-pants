@@ -91,6 +91,8 @@ def create_app(store: Store | None = None, settings: Settings | None = None) -> 
 
         A physically impossible value rejects the whole batch: the station is broken, not the weather.
         """
+        if len(batch.readings) > settings.ingest.max_batch:
+            raise HTTPException(413, f"at most {settings.ingest.max_batch} readings in one batch")
         if batch.station_id not in {s.id for s in app.state.store.stations()}:
             raise HTTPException(404, f"unknown station {batch.station_id}")
         observations = [_observation(batch.station_id, r) for r in batch.readings]
