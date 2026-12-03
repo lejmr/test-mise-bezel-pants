@@ -84,6 +84,26 @@ export fn wx_relative_humidity(temp_c: f64, dew_point_c: f64, out: *f64) c_int {
     return ok;
 }
 
+export fn wx_wind_mean(speed_ms: [*]const f64, direction_deg: [*]const f64, n: usize, out_speed: *f64, out_direction: *f64) c_int {
+    if (n == 0) return invalid_argument;
+    // Directions are averaged as vectors: the plain mean of 350 and 10 degrees is 180, the vector mean is 0.
+    var u: f64 = 0;
+    var v: f64 = 0;
+    for (0..n) |i| {
+        if (!(speed_ms[i] >= 0) or !(direction_deg[i] >= 0 and direction_deg[i] <= 360)) return invalid_argument;
+        const rad = direction_deg[i] * std.math.pi / 180.0;
+        u += speed_ms[i] * @sin(rad);
+        v += speed_ms[i] * @cos(rad);
+    }
+    const count: f64 = @floatFromInt(n);
+    u /= count;
+    v /= count;
+    out_speed.* = @sqrt(u * u + v * v);
+    const deg = std.math.atan2(u, v) * 180.0 / std.math.pi;
+    out_direction.* = if (deg < 0) deg + 360.0 else deg;
+    return ok;
+}
+
 const testing = std.testing;
 
 test "moving average uses shorter prefix windows at the start" {
@@ -196,4 +216,34 @@ test "relative humidity inverts the dew point" {
 test "relative humidity rejects a dew point above the temperature" {
     var rh: f64 = undefined;
     try testing.expectEqual(invalid_argument, wx_relative_humidity(10, 11, &rh));
+}
+
+test "wind mean of 350 and 10 degrees points north" {
+    const speed = [_]f64{ 5, 5 };
+    const dir = [_]f64{ 350, 10 };
+    var s: f64 = undefined;
+    var d: f64 = undefined;
+    try testing.expectEqual(ok, wx_wind_mean(&speed, &dir, 2, &s, &d));
+    try testing.expectApproxEqAbs(@as(f64, 0), @min(d, 360 - d), 1e-9);
+    try testing.expectApproxEqAbs(5 * @cos(10 * std.math.pi / 180.0), s, 1e-9);
+}
+
+test "opposite winds of equal speed cancel" {
+    const speed = [_]f64{ 4, 4 };
+    const dir = [_]f64{ 90, 270 };
+    var s: f64 = undefined;
+    var d: f64 = undefined;
+    try testing.expectEqual(ok, wx_wind_mean(&speed, &dir, 2, &s, &d));
+    try testing.expectApproxEqAbs(@as(f64, 0), s, 1e-9);
+}
+
+test "wind mean rejects empty input, negative speed and direction above 360" {
+    const speed = [_]f64{-1};
+    const dir = [_]f64{400};
+    const good = [_]f64{1};
+    var s: f64 = undefined;
+    var d: f64 = undefined;
+    try testing.expectEqual(invalid_argument, wx_wind_mean(&good, &good, 0, &s, &d));
+    try testing.expectEqual(invalid_argument, wx_wind_mean(&speed, &good, 1, &s, &d));
+    try testing.expectEqual(invalid_argument, wx_wind_mean(&good, &dir, 1, &s, &d));
 }
