@@ -89,3 +89,22 @@ def test_batch_above_the_configured_limit_is_413(store, tmp_path):
     register(small)
     readings = [{"time": f"2026-11-01T1{i}:00:00Z", "temp_c": 1} for i in range(3)]
     assert small.post("/observations", json={"station_id": "praha", "readings": readings}).status_code == 413
+
+
+def test_readings_from_the_future_reject_the_batch(store):
+    from datetime import UTC, datetime
+
+    from fastapi.testclient import TestClient
+
+    from ingest_api import create_app
+    from wxconfig import load
+
+    now = datetime(2026, 11, 1, 10, tzinfo=UTC)
+    client = TestClient(create_app(store, load(env={}), clock=lambda: now))
+    register(client)
+    ahead = {"station_id": "praha", "readings": [{"time": "2026-11-01T10:04:00Z", "temp_c": 1}]}
+    assert client.post("/observations", json=ahead).status_code == 201
+    future = {"station_id": "praha", "readings": [{"time": "2026-11-01T10:10:00Z", "temp_c": 1}]}
+    response = client.post("/observations", json=future)
+    assert response.status_code == 422
+    assert response.json()["problems"][0]["reason"] == "in the future"
