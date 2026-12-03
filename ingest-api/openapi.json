@@ -140,6 +140,19 @@
         "title": "Reading",
         "type": "object"
       },
+      "Registered": {
+        "properties": {
+          "stations": {
+            "title": "Stations",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "stations"
+        ],
+        "title": "Registered",
+        "type": "object"
+      },
       "Rejected": {
         "properties": {
           "detail": {
@@ -369,6 +382,47 @@
           }
         },
         "summary": "Post Observations"
+      }
+    },
+    "/stations.csv": {
+      "post": {
+        "description": "Registers or updates every station of a CSV with the header id,name,latitude,longitude,elevation_m.",
+        "operationId": "post_stations_csv_stations_csv_post",
+        "requestBody": {
+          "content": {
+            "text/csv": {
+              "schema": {
+                "contentMediaType": "application/octet-stream",
+                "title": "Body",
+                "type": "string"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Registered"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Post Stations Csv"
       }
     },
     "/stations/{station_id}": {

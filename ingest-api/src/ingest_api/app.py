@@ -53,6 +53,10 @@ class Stored(BaseModel):
     values: int
 
 
+class Registered(BaseModel):
+    stations: int
+
+
 class StationStats(BaseModel):
     station_id: str
     values: int
@@ -94,6 +98,24 @@ def create_app(store: Store | None = None, settings: Settings | None = None) -> 
         except ValidationError as err:
             raise HTTPException(422, err.errors(include_url=False, include_context=False)) from err
         return post_observations(batch)
+
+    @app.post(
+        "/stations.csv",
+        response_model=Registered,
+        openapi_extra={"requestBody": {"content": {"text/csv": {"schema": {"type": "string"}}}, "required": True}},
+    )
+    def post_stations_csv(body: bytes = Body(media_type="text/csv")) -> Registered:
+        """Registers or updates every station of a CSV with the header id,name,latitude,longitude,elevation_m."""
+        try:
+            rows = list(csv.DictReader(io.StringIO(body.decode("utf-8"))))
+            stations = [(r["id"], StationIn.model_validate(r)) for r in rows]
+        except (UnicodeDecodeError, KeyError) as err:
+            raise HTTPException(400, f"not a station CSV: {err}") from err
+        except ValidationError as err:
+            raise HTTPException(422, err.errors(include_url=False, include_context=False)) from err
+        for station_id, station in stations:
+            put_station(station_id, station)
+        return Registered(stations=len(stations))
 
     @app.get("/ingest/stats")
     def ingest_stats() -> list[StationStats]:
