@@ -67,6 +67,7 @@ ingest-api = ["services/ingest-api/**", "@group:fastapi", "@group:wxconfig", "@g
 data-api = ["services/data-api/**", "@group:fastapi", "@group:wxconfig", "@group:wxstore", "@group:wxmodel", "@group:wxtransform"]
 admin-api = ["services/admin-api/**", "@group:fastapi", "@group:wxconfig", "@group:wxcorrect", "@group:wxstore", "@group:wxmodel"]
 wxcorrect = ["wxcorrect/**", "@group:wxconfig", "@group:wxmodel", "@group:wxqc", "@group:wxtransform"]
+cli = ["cli/**", "@group:wxconfig", "@group:wxmodel", "@group:wxstore", "@group:wxtransform"]
 simulator = ["simulator/**", "@group:wxmodel"]
 e2e = ["e2e/**", "@group:admin-api", "@group:data-api", "@group:ingest-api", "@group:simulator", "@group:wxconfig", "@group:wxstore"]
 web-ui = ["web-ui/**"]
