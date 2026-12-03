@@ -3,6 +3,7 @@ export {
   type AuditEntry,
   adminClient,
   type Correction,
+  type Decided,
   type Proposed,
   type QcReport,
   type QueueItem,

@@ -24,3 +24,13 @@ test("the queue of one station", async () => {
   expect(await adminClient("http://admin", "t", fetchImpl).queue("praha")).toEqual([]);
   expect(seen).toEqual(["http://admin/corrections/queue?station_id=praha"]);
 });
+
+test("approve all of one station and one check", async () => {
+  const seen: string[] = [];
+  const fetchImpl: Fetch = async (input) => {
+    seen.push(input);
+    return new Response(JSON.stringify({ approved: 2 }), { status: 200 });
+  };
+  expect((await adminClient("http://admin", "t", fetchImpl).approveAll("praha", "spike")).approved).toBe(2);
+  expect(seen).toEqual(["http://admin/corrections/approve-all?station_id=praha&kind=spike"]);
+});
