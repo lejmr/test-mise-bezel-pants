@@ -2950,6 +2950,7 @@ version = "0.1.0"
 source = { editable = "cli" }
 dependencies = [
     { name = "wxconfig" },
+    { name = "wxcorrect" },
     { name = "wxmodel" },
     { name = "wxstore" },
     { name = "wxtransform" },
@@ -2958,6 +2959,7 @@ dependencies = [
 [package.metadata]
 requires-dist = [
     { name = "wxconfig", editable = "wxconfig" },
+    { name = "wxcorrect", editable = "wxcorrect" },
     { name = "wxmodel", editable = "wxmodel" },
     { name = "wxstore", editable = "wxstore" },
     { name = "wxtransform", editable = "wxtransform" },

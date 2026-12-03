@@ -55,3 +55,20 @@ def test_prune_keeps_the_retention_period(db, monkeypatch):
     monkeypatch.setenv("WX_PROFILE", "")
     code, lines = run("prune")
     assert (code, lines) == (0, ["deleted 0 readings older than 2024-11-03"])
+
+
+def test_qc_prints_what_it_flags(tmp_path, monkeypatch):
+    path = tmp_path / "qc.db"
+    monkeypatch.setenv("WX_DB_PATH", str(path))
+    store = Store.open(load(env={"WX_DB_PATH": str(path)}).database)
+    store.put_station(Station("praha", "Praha", 50.0, 14.4, 302))
+    temps = [5.0, 5.2, 5.1, 5.3, 5.2, 5.1, 25.0, 5.2, 5.1, 5.3, 5.2, 5.1, 5.2]
+    start = datetime(2026, 11, 2, tzinfo=UTC)
+    store.put_observations(
+        Observation("praha", start + timedelta(hours=i), {Variable.TEMPERATURE: t}) for i, t in enumerate(temps)
+    )
+    store.close()
+    code, lines = run("qc", "praha")
+    assert code == 0
+    assert lines[0].startswith("2026-11-02 06:00\ttemp_c\t25.0\t")
+    assert "spike" in lines[0]
