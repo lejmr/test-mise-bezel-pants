@@ -41,6 +41,10 @@ int wx_relative_humidity(double temp_c, double dew_point_c, double *out);
    (meteorological, where the wind blows from). Writes the mean speed and direction. */
 int wx_wind_mean(const double *speed_ms, const double *direction_deg, size_t n, double *out_speed, double *out_direction);
 
+/* WMO rain intensity class of an hourly amount: 0 none, 1 light, 2 moderate, 3 heavy, 4 violent.
+   mm_per_hour >= 0. */
+int wx_precip_intensity(double mm_per_hour, int *out);
+
 #ifdef __cplusplus
 }
 #endif
