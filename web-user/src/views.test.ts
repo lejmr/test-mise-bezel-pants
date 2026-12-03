@@ -89,3 +89,9 @@ test("csv download link", () => {
   const html = stationPage(praha, [], null, 0, null, 0, "http://api/stations/praha/series.csv");
   expect(html).toContain('<a href="http://api/stations/praha/series.csv" download>Stáhnout CSV</a>');
 });
+
+test("apparent temperature in the latest values", () => {
+  expect(stationPage(praha, [], { ...point, apparent_c: 0.6 })).toContain(
+    "<dt>Zdánlivá teplota</dt><dd>0.6 °C</dd>",
+  );
+});
