@@ -4,13 +4,14 @@ version = "0.1.0"
 description = "The wx command: stations and daily summaries from the database, for operators at a terminal"
 readme = "README.md"
 requires-python = ">=3.13"
-dependencies = ["wxconfig", "wxmodel", "wxstore", "wxtransform"]
+dependencies = ["wxconfig", "wxcorrect", "wxmodel", "wxstore", "wxtransform"]
 
 [project.scripts]
 wx = "wxcli.main:main"
 
 [tool.uv.sources]
 wxconfig = { workspace = true }
+wxcorrect = { workspace = true }
 wxmodel = { workspace = true }
 wxstore = { workspace = true }
 wxtransform = { workspace = true }
