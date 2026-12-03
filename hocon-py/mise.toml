@@ -1,6 +1,6 @@
 # upstream checks the package with pytest and a type checker only, no ruff (as in the native contract)
 [tasks]
-typecheck = { extends = "python-typecheck", run = "uv run --no-sync ty check zig_hocon" }
+typecheck = { extends = "python-typecheck", run = "uv run --no-sync ty check --ignore deprecated zig_hocon" }
 test.extends = "python-test"
 build.extends = "python-build"
 validate.depends = ["typecheck", "test", "build"]

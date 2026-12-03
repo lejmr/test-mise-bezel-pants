@@ -26,7 +26,7 @@ class Station:
     elevation_m: float
 
     @classmethod
-    def from_dict(cls, data: dict[str, Any]) -> "Station":
+    def from_dict(cls, data: dict[str, Any]) -> Station:
         return cls(
             id=str(data["id"]),
             name=str(data["name"]),
@@ -55,7 +55,7 @@ class Observation:
         return self.values.get(variable)
 
     @classmethod
-    def from_dict(cls, data: dict[str, Any]) -> "Observation":
+    def from_dict(cls, data: dict[str, Any]) -> Observation:
         time = datetime.fromisoformat(str(data["time"]).replace("Z", "+00:00"))
         values = {v: (None if data.get(v.value) is None else float(data[v.value])) for v in Variable if v.value in data}
         return cls(station_id=str(data["station_id"]), time=time.astimezone(UTC), values=values)
