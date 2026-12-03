@@ -12,6 +12,7 @@ members = [
     "fastapi",
     "wxconfig",
     "wxmodel",
+    "wxtransform",
     "wxunits",
     "zig-hocon",
 ]
@@ -2849,6 +2850,17 @@ requires-dist = [{ name = "zig-hocon", editable = "hocon-py" }]
 name = "wxmodel"
 version = "0.1.0"
 source = { editable = "wxmodel" }
+
+[[package]]
+name = "wxtransform"
+version = "0.1.0"
+source = { editable = "wxtransform" }
+dependencies = [
+    { name = "wxmodel" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "wxmodel", editable = "wxmodel" }]
 
 [[package]]
 name = "wxunits"
