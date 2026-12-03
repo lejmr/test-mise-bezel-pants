@@ -93,6 +93,17 @@
             ],
             "title": "Humidity Pct"
           },
+          "precip_intensity": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Precip Intensity"
+          },
           "precip_mm": {
             "anyOf": [
               {
