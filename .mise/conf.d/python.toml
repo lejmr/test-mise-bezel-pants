@@ -1,0 +1,38 @@
+# Python members (uv workspace): tasks.<name>.extends = "python-<name>" in the member's mise.toml
+# sources (groups in the root mise.toml): format and lint read the member's own tree, the others the members it uses
+# too. sync has none, it runs every time and so does not make the tasks after it run. The checks wait for the test,
+# which deletes and rewrites files in the tree (fastapi's log.txt): a snapshot of the sources taken meanwhile goes stale
+
+[tasks.sync]
+description = "Install the workspace into the shared .venv once, before any Python task"
+run = "uv sync --locked --all-packages --all-groups --all-extras"
+
+[task_templates.python-format]
+depends = ["//:sync"]
+wait_for = ["test"]
+run = "uv run --no-sync ruff format --check ."
+sources = ["@group:root", "**/*", "@group:ignored"]
+
+[task_templates.python-lint]
+depends = ["//:sync"]
+wait_for = ["test"]
+run = "uv run --no-sync ruff check ."
+sources = ["@group:root", "**/*", "@group:ignored"]
+
+[task_templates.python-typecheck]
+depends = ["//:sync"]
+wait_for = ["test"]
+run = "uv run --no-sync ty check ."
+sources = ["@group:root", "@group:{{ config_root | split(pat='/') | last }}", "@group:ignored"]
+
+[task_templates.python-test]
+depends = ["//:sync"]
+run = "uv run --no-sync python -m pytest -q -p no:cacheprovider"
+sources = ["@group:root", "@group:{{ config_root | split(pat='/') | last }}", "@group:ignored"]
+
+[task_templates.python-build]
+run = "uv build --wheel"
+sources = ["@group:root", "@group:{{ config_root | split(pat='/') | last }}", "@group:ignored"]
+
+[task_templates.python-validate]
+depends = ["format", "lint", "typecheck", "test", "build"]

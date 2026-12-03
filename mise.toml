@@ -30,6 +30,7 @@ root = ["*"]
 ignored = ["!**/.zig-cache/**", "!**/zig-out/**", "!**/__pycache__/**", "!**/.ruff_cache/**", "!**/.pdm-build/**", "!**/build/**", "!**/*.egg-info/**", "!**/dist/**", "!**/node_modules/**"]
 hocon = ["hocon/**"]
 wxcalc = ["wxcalc/**"]
+wxmodel = ["wxmodel/**"]
 
 [tools]
 zig = "0.17.1"
