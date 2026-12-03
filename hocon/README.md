@@ -39,16 +39,16 @@ pub fn main(init: std.process.Init) !void {
     });
     defer parsed.deinit();
     const config = parsed.value;
-    // config.db.host == "db.example.org", config.db.pool == 4, or $DB_POOL
-    // config.timeout.whole(.s) == 30, config.cache.whole(.B) == 536870912
+    std.debug.print("{s} pool {d}, timeout {d} s\n", .{ config.db.host, config.db.pool, config.timeout.whole(.s) });
+    // db.example.org pool 4 (or $DB_POOL), timeout 30 s; config.cache.whole(.B) == 536870912
 }
 ```
 
-The rest of this page reads these two files.
+The rest of this page reads these two files. **Variables go last.** A later setting hides an earlier one, a `${?…}` too: `workers = ${?WORKERS}` in `app.conf` under `workers = 8` in `prod.conf` is 8 whatever `WORKERS` says. Put what the environment overrides where nothing comes after it, as `prod.conf` here does with `${?DB_POOL}`, or in a file every environment includes last.
 
 ## Why zig-hocon
 
-- **Correct.** Passes all 552 tests in the [conformance suite](https://htmlpreview.github.io/?https://github.com/lejmr/zig-hocon/blob/main/conformance/report.html), one test for each sentence of the spec.
+- **Correct.** Passes all 588 tests in the [conformance suite](https://htmlpreview.github.io/?https://github.com/lejmr/zig-hocon/blob/main/conformance/report.html): each checks one sentence of the spec, and together they cover 276 of its 290 rules.
 - **Your schema is a Zig struct.** HOCON is only what sits on disk; the struct says what it holds, with defaults, optionals, enums, durations and sizes.
 - **Fast.** A 10 MB config in a quarter of a second.\*
 - **Clear errors.** File, line, column and a caret, also for a value of the wrong type.
@@ -62,7 +62,7 @@ The rest of this page reads these two files.
 Requires Zig 0.16.
 
 ```sh
-zig fetch --save https://github.com/lejmr/zig-hocon/archive/refs/tags/v0.5.3.tar.gz
+zig fetch --save https://github.com/lejmr/zig-hocon/archive/refs/tags/v0.6.0.tar.gz
 ```
 
 That records the dependency in `build.zig.zon`, pinned by its content hash. Then hand the module to your program in `build.zig`:
@@ -84,15 +84,15 @@ The same package has the other three:
 
 `parseFromFile` reads the file and what it includes; `parseFromSlice(T, gpa, text, .{})` reads text, which can include nothing. Both return `Parsed(T)`: an arena that owns everything in `.value`, freed by one `deinit`. The `Leaky` twins, `parseFromFileLeaky` and `parseFromSliceLeaky`, take your arena and return the plain value.
 
-What the options do:
+What the options do, each set to something other than its default:
 
 ```zig
 .{
-    .env = .{ .map = init.environ_map }, // where ${DB_POOL} looks; .none (the default) or .keep
-    .resolve = false,                    // every ${…} stays as written, for hocon.Value
-    .ignore_unknown_fields = false,      // a key the struct has no field for is an error
-    .diagnostics = &diag,                // where an error is, see below
-    .http_timeout = .fromSeconds(30),    // for an include of an http(s) URL
+    .env = .{ .map = init.environ_map }, // where ${DB_POOL} looks; default .none, no variables; or .keep
+    .resolve = false,                    // default true; false keeps every ${…} as written, for hocon.Value
+    .ignore_unknown_fields = false,      // default true, a key the struct has no field for is skipped; false makes it an error
+    .diagnostics = &diag,                // default null; where an error is, see below
+    .http_timeout = .fromSeconds(5),     // default 30 s; for an include of an http(s) URL
 }
 ```
 
@@ -100,9 +100,15 @@ What the options do:
 
 ```zig
 var diag: hocon.Diagnostics = .{};
-defer diag.deinit(gpa);
-const parsed = hocon.parseFromFile(Config, gpa, io, "prod.conf", .{ .diagnostics = &diag }) catch |err| {
-    try diag.render(stderr);
+defer diag.deinit(init.gpa);
+const parsed = hocon.parseFromFile(Config, init.gpa, init.io, "prod.conf", .{
+    .env = .{ .map = init.environ_map },
+    .diagnostics = &diag,
+}) catch |err| {
+    var buffer: [1024]u8 = undefined;
+    var stderr = std.Io.File.stderr().writerStreaming(init.io, &buffer);
+    try diag.render(&stderr.interface); // any *std.Io.Writer
+    try stderr.interface.flush();
     return err;
 };
 ```
@@ -125,6 +131,8 @@ config.cache.whole(.B)         // 536870912; "512MB" counts by 1000, "512MiB" by
 period.months                  // hocon.Period: years, months, days, as java.time.Period
 ```
 
+The units are `.ns`, `.us`, `.ms`, `.s`, `.min`, `.h`, `.d` and `.w` for a duration, `.B`, `.kB`, `.MB`, `.GB`, `.TB`, `.PB`, `.EB` and `.KiB` … `.EiB` for a size. A `Duration` holds its nanoseconds exactly, in an i96 (`.nanoseconds`); `whole` gives an i64, so past 292 years `whole(.ns)` is the largest i64 rather than the value.
+
 **Without a struct**, when the keys are not known ahead of time, ask for `hocon.Value`: the whole tree of objects, lists and values, to walk with a `switch`. `std.json.Stringify` prints it as JSON:
 
 ```zig
@@ -143,7 +151,17 @@ $ hocon --json prod.conf
 {"db":{"host":"db.example.org","pool":4},"timeout":"30s","cache":"512MiB","debug":false}
 ```
 
-A `${…}` the file does not answer reads the environment; `--env=none` reads none. `--env=keep` writes the one file to deploy: includes and overrides worked out, the variables left for the server:
+A `${…}` the file does not answer reads the environment; `--env=none` reads none. `--env-file=prod.env` puts the `KEY=value` lines of a file over it, as docker compose and python-dotenv read them; a file written for a shell's `source`, with `export` and quotes, works as it is. A later file goes over an earlier one, and with `--env=none` they are all there is: `hocon check --env=none --env-file=prod.env prod.conf` checks a deployment against its own variables and nothing from your shell.
+
+```sh
+# prod.env
+DB_HOST=db.internal
+DB_POOL=16
+# a line written for `source` reads the same
+export LOG_LEVEL="warn"
+```
+
+`--env=keep` writes the one file to deploy: includes and overrides worked out, the variables left for the server:
 
 ```sh
 $ hocon --env=keep prod.conf > deploy.conf
@@ -167,14 +185,14 @@ $ hocon get db --json prod.conf
 {"host":"db.example.org","pool":4}
 ```
 
-**diff** compares two files as they resolve, path by path (`~ path: old → new`, `+` and `-`), and exits 0 when they say the same, as the deploy file does:
+**diff** compares two files as they resolve, path by path (`~ path: old → new`, `+` and `-`), and exits 0 when they say the same, as the deploy file does, 1 when they differ and 2 when one cannot be read:
 
 ```sh
 $ hocon diff prod.conf deploy.conf; echo $?
 0
 ```
 
-**check** reads files, and with `--schema` into your struct, so a value of the wrong type fails as it would in your program. It compiles the struct with the `zig` on your `PATH`, so the file may import `std` and `hocon` and nothing else:
+**check** reads files, and with `--schema` into your struct, so a value of the wrong type fails as it would in your program. A key the struct has no field for is skipped, as `parseFromFile` does by default; a program with `.ignore_unknown_fields = false` refuses it where `check` does not. It compiles the struct with the `zig` on your `PATH`, so the file may import `std` and `hocon` and nothing else:
 
 ```sh
 $ hocon check --schema config.zig:Config prod.conf
@@ -188,13 +206,14 @@ db.pool = ${?DB_POOL}   # only when DB_POOL is set
 
 `config.zig` there is the `Config` struct from the top of this page, `pub`.
 
-Each exits 1 when something is wrong, with the place on stderr; `hocon` alone lists the commands and their flags.
+Each exits 1 when something is wrong (`diff` 2, as 1 is a difference), with the place on stderr; `hocon` alone lists the commands and their flags.
 
 From `build.zig`, run the binary of the dependency. Here `zig build check-config` checks `deploy/prod.conf` against `Config`:
 
 ```zig
 const hocon = b.dependency("hocon", .{ .target = target, .optimize = optimize });
-const check = b.addRunArtifact(hocon.artifact("hocon"));
+const check = std.Build.Step.Run.create(b, "check config");
+check.addFileArg(hocon.namedLazyPath("cli"));
 check.addArgs(&.{ "check", "--schema", b.fmt("{s}:Config", .{b.pathFromRoot("src/config.zig")}) });
 check.addFileInput(b.path("src/config.zig"));
 check.addFileArg(b.path("deploy/prod.conf"));
@@ -210,19 +229,26 @@ b.step("check-config", "Check the config against Config").dependOn(&check.step);
 
 | implementation | against the spec | against typesafe/config 1.4.9 |
 |---|---|---|
-| Java <sub>typesafe/config 1.4.9</sub> | 83.0% (458/552) | 100% (552/552) |
-| hocon2 <sub>hocon2 0.6.3</sub> | 69.9% (386/552) | 64.9% (358/552) |
-| pulse-pyhocon <sub>pulse-pyhocon 0.2.1</sub> | 57.4% (317/552) | 54.2% (299/552) |
-| py.hocon <sub>hocon-parser 1.14.2 (Python)</sub> | 72.1% (398/552) | 70.1% (387/552) |
-| pyhocon <sub>pyhocon 0.3.63</sub> | 63.8% (352/552) | 59.8% (330/552) |
-| rs.hocon <sub>hocon-parser 1.14.2 (Rust)</sub> | 72.1% (398/552) | 69.6% (384/552) |
-| zig-hocon <sub>zig-hocon code@bb9d8e4</sub> | 100% (552/552) | 83.0% (458/552) |
+| Java <sub>typesafe/config 1.4.9</sub> | 81.6% (480/588) | 100% (588/588) |
+| hocon.rs <sub>hocon 0.9.0 (Rust)</sub> | 64.8% (381/588) | 65.8% (387/588) |
+| hocon2 <sub>hocon2 0.6.3</sub> | 79.3% (466/588) | 69.6% (409/588) |
+| pulse-pyhocon <sub>pulse-pyhocon 0.2.1</sub> | 63.6% (374/588) | 59.2% (348/588) |
+| py.hocon <sub>hocon-parser 1.14.2 (Python)</sub> | 78.1% (459/588) | 79.1% (465/588) |
+| pyhocon <sub>pyhocon 0.3.63</sub> | 61.1% (359/588) | 57.7% (339/588) |
+| rs.hocon <sub>hocon-parser 1.14.2 (Rust)</sub> | 77.6% (456/588) | 78.4% (461/588) |
+| zig-hocon <sub>zig-hocon code@563ee0c</sub> | 100% (588/588) | 80.6% (474/588) |
 
 The table keeps the best parsers; the others measured, and why they are not in it: [conformance/README.md](conformance/README.md#not-in-the-table).
 
 <!-- conformance:end -->
 
 Every case, and what each implementation printed, is in **[the conformance report](https://htmlpreview.github.io/?https://github.com/lejmr/zig-hocon/blob/main/conformance/report.html)**. Any HOCON parser can be scored on it through a ten-line adapter: [conformance/README.md](conformance/README.md) shows how.
+
+## Status
+
+- **Beta until 1.0.** The API can still change; each change is in [CHANGELOG.md](CHANGELOG.md), and what a version may change is in [CONTRIBUTING.md](CONTRIBUTING.md#versions).
+- **One maintainer, held by tests; more are welcome** ([CONTRIBUTING.md](CONTRIBUTING.md)). Every change runs the 588 cases of the conformance suite, each checking one sentence of the spec, the tests the C header and the Python package are held to, which only the maintainer edits, and a fuzzer over the parser.
+- **Yours to build.** Zig 0.16 and `zig build` give the library, libhocon for C and the command line tool; the suite says what a fork changed.
 
 ## What is in, what is out
 

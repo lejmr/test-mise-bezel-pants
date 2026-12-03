@@ -11,17 +11,23 @@ pub fn build(b: *std.Build) void {
     });
 
     // `hocon <file.conf>` prints the file resolved, as HOCON, or with `--json`
-    // as JSON; `zig build run -- file.conf`.
+    // as JSON; `zig build run -- file.conf`. With `check --schema`, which
+    // builds a Zig program and needs zig (the wheels' leaves it out).
+    const cli_options = b.addOptions();
+    cli_options.addOption(bool, "schema", true);
     const exe = b.addExecutable(.{
         .name = "hocon",
         .root_module = b.createModule(.{
             .root_source_file = b.path("src/main.zig"),
             .target = target,
             .optimize = optimize,
-            .imports = &.{.{ .name = "hocon", .module = mod }},
+            .imports = &.{ .{ .name = "hocon", .module = mod }, .{ .name = "options", .module = cli_options.createModule() } },
         }),
     });
     b.installArtifact(exe);
+    // The CLI for a project that depends on this one: `artifact("hocon")`
+    // names libhocon as well, so it is ambiguous there.
+    b.addNamedLazyPath("cli", exe.getEmittedBin());
 
     const run_exe = b.addRunArtifact(exe);
     if (b.args) |args| run_exe.addArgs(args);
@@ -82,7 +88,7 @@ pub fn build(b: *std.Build) void {
     // where coverage does not follow.
     const python_version = b.option([]const u8, "python", "The Python test-python runs on (default 3.12)") orelse "3.12";
     const coverage_file = b.pathFromRoot(".zig-cache/python.coverage");
-    const pytest = b.addSystemCommand(&.{ "uv", "run", "--no-project", "--python", python_version, "--with", "pytest", "--with", "coverage", "python", "-m", "coverage", "run", "--branch", "--source=python/zig_hocon", "--omit=python/zig_hocon/__main__.py", "-m", "pytest", "-q", "python/tests" });
+    const pytest = b.addSystemCommand(&.{ "uv", "run", "--no-project", "--python", python_version, "--with", "pytest", "--with", "coverage", "--with", "pyhocon", "--with", "python-dateutil", "--with", "pydantic", "python", "-m", "coverage", "run", "--branch", "--source=python/zig_hocon", "--omit=python/zig_hocon/__main__.py", "-m", "pytest", "-q", "python/tests" });
     pytest.setCwd(b.path("."));
     pytest.setEnvironmentVariable("PYTHONPATH", "python");
     pytest.setEnvironmentVariable("COVERAGE_FILE", coverage_file);
@@ -110,7 +116,10 @@ pub fn build(b: *std.Build) void {
     // installs. A tag names the oldest system the library runs on, so the
     // target pins it: macOS 13 (zig's oldest), glibc 2.17 (manylinux2014).
     const wheels_step = b.step("wheels", "Build the Python wheels of every platform into zig-out/wheels (needs python3.11+)");
-    const version = @import("build.zig.zon").version;
+    // `-Dlocal-version=g1a2b3c` makes a wheel 0.5.3+g1a2b3c: the pull
+    // request's, which PyPI refuses and pip never takes for the release.
+    const local_version = b.option([]const u8, "local-version", "A wheel's local version, after +: a build that is no release");
+    const version = if (local_version) |local| b.fmt("{s}+{s}", .{ @import("build.zig.zon").version, local }) else @import("build.zig.zon").version;
     for ([_][2][]const u8{
         .{ "aarch64-macos.13.0", "macosx_13_0_arm64" },
         .{ "x86_64-macos.13.0", "macosx_13_0_x86_64" },
@@ -132,6 +141,18 @@ pub fn build(b: *std.Build) void {
             .imports = &.{.{ .name = "hocon", .module = wheel_hocon }},
         }) });
         wheel_lib.bundle_ubsan_rt = false;
+        // The `hocon` CLI of the same platform: pip puts it on the path.
+        // Without `check --schema`, which builds a Zig program against a Zig
+        // type: no use without zig, and the library's sources it carries go.
+        const wheel_cli_options = b.addOptions();
+        wheel_cli_options.addOption(bool, "schema", false);
+        const wheel_cli = b.addExecutable(.{ .name = "hocon", .root_module = b.createModule(.{
+            .root_source_file = b.path("src/main.zig"),
+            .target = wheel_target,
+            .optimize = .ReleaseSafe,
+            .strip = true,
+            .imports = &.{ .{ .name = "hocon", .module = wheel_hocon }, .{ .name = "options", .module = wheel_cli_options.createModule() } },
+        }) });
 
         const file_name = b.fmt("zig_hocon-{s}-py3-none-{s}.whl", .{ version, tag });
         const pack = b.addSystemCommand(&.{ "python3", "tools/wheel.py" });
@@ -140,6 +161,8 @@ pub fn build(b: *std.Build) void {
         pack.addArgs(&.{ version, tag });
         pack.addFileArg(wheel_lib.getEmittedBin());
         pack.addArg(wheel_lib.out_filename);
+        pack.addFileArg(wheel_cli.getEmittedBin());
+        pack.addArg(wheel_cli.out_filename);
         // It reads python/ too, which zig does not track: packed every time.
         pack.has_side_effects = true;
         wheels_step.dependOn(&b.addInstallFileWithDir(wheel, .{ .custom = "wheels" }, file_name).step);
@@ -269,7 +292,7 @@ pub fn build(b: *std.Build) void {
     const bad_format = runCli(b, exe);
     bad_format.addArgs(&.{ "--yaml", "no-such-file.conf" });
     bad_format.expectExitCode(1);
-    bad_format.expectStdErrEqual("error: usage: hocon [--hocon | --json] [--env=process|none|keep] <file.conf>\n");
+    bad_format.expectStdErrEqual("error: usage: hocon [--hocon | --json] [--env=process|none|keep] [--env-file=<file>]... <file.conf>\n");
     test_step.dependOn(&bad_format.step);
 
     // A flag alone, or an empty name, is no file name: usage, not FileNotFound.
@@ -277,7 +300,7 @@ pub fn build(b: *std.Build) void {
         const no_file = runCli(b, exe);
         no_file.addArg(arg);
         no_file.expectExitCode(1);
-        no_file.expectStdErrEqual("error: usage: hocon [--hocon | --json] [--env=process|none|keep] <file.conf>\n");
+        no_file.expectStdErrEqual("error: usage: hocon [--hocon | --json] [--env=process|none|keep] [--env-file=<file>]... <file.conf>\n");
         test_step.dependOn(&no_file.step);
     }
 
@@ -308,7 +331,7 @@ pub fn build(b: *std.Build) void {
         const bad_env = runCli(b, exe);
         bad_env.addArgs(args);
         bad_env.expectExitCode(1);
-        bad_env.expectStdErrEqual("error: usage: hocon [--hocon | --json] [--env=process|none|keep] <file.conf>\n");
+        bad_env.expectStdErrEqual("error: usage: hocon [--hocon | --json] [--env=process|none|keep] [--env-file=<file>]... <file.conf>\n");
         test_step.dependOn(&bad_env.step);
     }
 
@@ -319,6 +342,41 @@ pub fn build(b: *std.Build) void {
     env_none.setEnvironmentVariable("WOMBAT_PORT", "9090");
     env_none.expectStdOutEqual("{\"host\":\"localhost\",\"port\":8080}\n");
     test_step.dependOn(&env_none.step);
+
+    // `--env-file=`: KEY=value lines over the process environment, a later
+    // file over an earlier one, as `zig-hocon-migrate --env-file` reads them;
+    // with `--env=none` over none.
+    for ([_]struct { none: bool = false, files: []const []const u8, out: []const u8 }{
+        .{ .files = &.{"wombat.env"}, .out = "{\"host\":\"burrow.example.org\",\"port\":\"7070\"}\n" },
+        .{ .files = &.{ "wombat.env", "late.env" }, .out = "{\"host\":\"burrow.example.org\",\"port\":\"6060\"}\n" },
+        .{ .none = true, .files = &.{"late.env"}, .out = "{\"host\":\"localhost\",\"port\":\"6060\"}\n" },
+    }) |case| {
+        const env_file = runCli(b, exe);
+        env_file.addArg("--json");
+        if (case.none) env_file.addArg("--env=none");
+        for (case.files) |f| env_file.addPrefixedFileArg("--env-file=", b.path(b.pathJoin(&.{ "tests/cli-env", f })));
+        env_file.addFileArg(b.path("tests/cli-env/server.conf"));
+        env_file.setEnvironmentVariable("WOMBAT_PORT", "9090");
+        env_file.setEnvironmentVariable("WOMBAT_HOST", "shell.example.org");
+        env_file.expectStdOutEqual(case.out);
+        test_step.dependOn(&env_file.step);
+    }
+    // A line with no key says where; `--env=keep` leaves every variable for
+    // later, so a file has nothing to give it.
+    const env_file_bad = runCli(b, exe);
+    env_file_bad.addArg("--json");
+    env_file_bad.addPrefixedFileArg("--env-file=", b.path("tests/cli-env/broken.env"));
+    env_file_bad.addFileArg(b.path("tests/cli-env/server.conf"));
+    env_file_bad.expectExitCode(1);
+    env_file_bad.expectStdErrMatch("broken.env:3: not a KEY=value line\n");
+    test_step.dependOn(&env_file_bad.step);
+    const env_file_keep = runCli(b, exe);
+    env_file_keep.addArg("--env=keep");
+    env_file_keep.addPrefixedFileArg("--env-file=", b.path("tests/cli-env/late.env"));
+    env_file_keep.addFileArg(b.path("tests/cli-env/server.conf"));
+    env_file_keep.expectExitCode(1);
+    env_file_keep.expectStdErrEqual("error: usage: hocon [--hocon | --json] [--env=process|none|keep] [--env-file=<file>]... <file.conf>\n");
+    test_step.dependOn(&env_file_keep.step);
 
     // `--env=keep` leaves a `${…}` for later, which only HOCON can write.
     const keep_json = runCli(b, exe);
@@ -598,6 +656,21 @@ pub fn build(b: *std.Build) void {
         test_step.dependOn(&run_env.step);
     }
 
+    // `--env-file` reaches the program too, which reads it in its own
+    // environment: 7070 is a u16, 70000 is not.
+    for ([_]struct { file: []const u8, ok: bool }{ .{ .file = "port.env", .ok = true }, .{ .file = "far.env", .ok = false } }) |row| {
+        const run_env_file = runSchema(b, exe, home, "config.zig:Config");
+        run_env_file.addArgs(&.{ "--env=none", b.fmt("--env-file={s}", .{row.file}), "env-file.conf" });
+        run_env_file.step.dependOn(&run_schema.step);
+        if (row.ok) {
+            run_env_file.expectStdOutEqual("env-file.conf: ok\n");
+        } else {
+            run_env_file.expectExitCode(1);
+            run_env_file.expectStdErrEqual("env-file.conf:2:8: error: Overflow at port: expected u16\nport = ${?WOMBAT_PORT}\n       ^\n1 of 1 failed\n");
+        }
+        test_step.dependOn(&run_env_file.step);
+    }
+
     // A schema that is not there is said the way a .conf that is not there
     // is, before anything is compiled; a cache that cannot be written says
     // where it was to go.
@@ -708,15 +781,15 @@ pub fn build(b: *std.Build) void {
 
     // Every command says how it is called when it is called wrong, its own
     // line; `hocon` alone lists all four.
-    const usage_get = "error: usage: hocon get [--hocon | --json] [--env=process|none|keep] <path> <file.conf>\n";
-    const usage_check = "error: usage: hocon check [--env=process|none|keep] [--schema <file.zig>:<Type>] <file.conf>...\n";
-    const usage_diff = "error: usage: hocon diff [--json] [--env=process|none|keep] <a.conf> <b.conf>\n";
+    const usage_get = "error: usage: hocon get [--hocon | --json] [--env=process|none|keep] [--env-file=<file>]... <path> <file.conf>\n";
+    const usage_check = "error: usage: hocon check [--env=process|none|keep] [--env-file=<file>]... [--schema <file.zig>:<Type>] <file.conf>...\n";
+    const usage_diff = "error: usage: hocon diff [--json] [--env=process|none|keep] [--env-file=<file>]... <a.conf> <b.conf>\n";
     for ([_]struct { args: []const []const u8, err: []const u8 }{
         .{ .args = &.{}, .err =
-        \\error: usage: hocon [--hocon | --json] [--env=process|none|keep] <file.conf>
-        \\              hocon get [--hocon | --json] [--env=process|none|keep] <path> <file.conf>
-        \\              hocon check [--env=process|none|keep] [--schema <file.zig>:<Type>] <file.conf>...
-        \\              hocon diff [--json] [--env=process|none|keep] <a.conf> <b.conf>
+        \\error: usage: hocon [--hocon | --json] [--env=process|none|keep] [--env-file=<file>]... <file.conf>
+        \\              hocon get [--hocon | --json] [--env=process|none|keep] [--env-file=<file>]... <path> <file.conf>
+        \\              hocon check [--env=process|none|keep] [--env-file=<file>]... [--schema <file.zig>:<Type>] <file.conf>...
+        \\              hocon diff [--json] [--env=process|none|keep] [--env-file=<file>]... <a.conf> <b.conf>
         \\
         },
         .{ .args = &.{"get"}, .err = usage_get },
