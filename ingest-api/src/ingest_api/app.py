@@ -51,6 +51,12 @@ class Stored(BaseModel):
     values: int
 
 
+class StationStats(BaseModel):
+    station_id: str
+    values: int
+    newest: datetime | None
+
+
 def _observation(station_id: str, reading: Reading) -> Observation:
     fields = reading.model_dump(exclude={"time"}, exclude_unset=True)
     time: datetime = reading.time
@@ -66,6 +72,14 @@ def create_app(store: Store | None = None, settings: Settings | None = None) -> 
     @app.get("/healthz")
     def healthz() -> Health:
         return Health(status="ok", stations=len(app.state.store.stations()))
+
+    @app.get("/ingest/stats")
+    def ingest_stats() -> list[StationStats]:
+        """What every registered station has delivered so far."""
+        return [
+            StationStats(station_id=sid, values=n, newest=newest)
+            for sid, (n, newest) in app.state.store.counts().items()
+        ]
 
     @app.put("/stations/{station_id}", status_code=204)
     def put_station(station_id: str, body: StationIn) -> None:
