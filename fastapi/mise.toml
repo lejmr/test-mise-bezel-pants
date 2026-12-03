@@ -1,0 +1,7 @@
+# upstream fastapi type checks with its own older ty; the monorepo's ty is not its check (as in the native contract)
+[tasks]
+format.extends = "python-format"
+lint.extends = "python-lint"
+test.extends = "python-test"
+build.extends = "python-build"
+validate.depends = ["format", "lint", "test", "build"]

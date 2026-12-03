@@ -1,5 +1,5 @@
 [tool.uv.workspace]
-members = ["wxmodel", "wxunits"]
+members = ["fastapi", "wxmodel", "wxunits"]
 
 [dependency-groups]
 dev = [
@@ -7,3 +7,7 @@ dev = [
     "ruff>=0.17.6",
     "ty>=0.0.114",
 ]
+
+[tool.uv]
+# fastapi 0.164.0 tests against sentry-sdk 2 (upstream moved to 3 after 0.165.0)
+constraint-dependencies = ["sentry-sdk<3"]

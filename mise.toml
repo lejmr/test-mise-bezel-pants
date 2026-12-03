@@ -13,6 +13,8 @@ root = "hocon"
 root = "wxcalc"
 
 [settings.task]
+# prefix mode prints the label and the line in two writes, so parallel tasks splice lines; keep-order does not
+output = "keep-order"
 # compare sources by content: tests rewrite tracked files (fastapi/log.txt), zig build leaves unchanged outputs alone
 source_freshness_hash_contents = true
 
