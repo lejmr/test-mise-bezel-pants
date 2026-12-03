@@ -35,6 +35,13 @@ class Series(BaseModel):
     points: list[Point]
 
 
+class Quality(BaseModel):
+    station_id: str
+    values: int
+    flagged: int
+    corrected: int
+
+
 class Page(Series):
     total: int
     offset: int
@@ -109,6 +116,19 @@ def create_app(store: Store | None = None, settings: Settings | None = None) -> 
             app.state.store.observations(station_id, start, end, corrected=True), timedelta(minutes=step_minutes)
         )
         return Series(station_id=station_id, points=[_point(o) for o in observations])
+
+    @app.get("/stations/{station_id}/quality")
+    def quality(station_id: str) -> Quality:
+        """How many of the station's values quality control flagged and how many an operator corrected."""
+        station_or_404(station_id)
+        store = app.state.store
+        values, _ = store.counts().get(station_id, (0, None))
+        return Quality(
+            station_id=station_id,
+            values=values,
+            flagged=len(store.flags(station_id)),
+            corrected=len(store.corrected_values(station_id)),
+        )
 
     @app.get("/stations/{station_id}/latest")
     def latest(station_id: str) -> Point:
