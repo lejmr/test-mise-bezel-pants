@@ -23,6 +23,11 @@ def store():
     s.close()
 
 
+TOKEN = "t0ken"
+
+
 @pytest.fixture
 def client(store):
-    return TestClient(create_app(store, load(env={})))
+    c = TestClient(create_app(store, load(env={"WX_ADMIN_TOKEN": TOKEN})))
+    c.headers["authorization"] = f"Bearer {TOKEN}"
+    return c
