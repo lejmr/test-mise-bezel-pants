@@ -1,2 +1,2 @@
-python_sources(sources=["**/*.py"], dependencies=[":defaults"])
+python_package(dependencies=[":defaults"])
 resources(name="defaults", sources=["wxconfig/defaults.conf"])

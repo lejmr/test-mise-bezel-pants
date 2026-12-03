@@ -61,32 +61,37 @@ def zig_output(name, member, command, outputs, version="0.17.1"):
 TESTS = ("tests/**/test_*.py", "tests/**/*_test.py")
 
 
-def python_member(src_layout=True, sources=(), dist=None, typecheck=True, lint=True, dependencies=(),
-                  test_dependencies=()):
+def python_member(src_layout=True, sources=(), dist=None, typecheck=True, lint=True, root_config=True,
+                  dependencies=(), test_dependencies=()):
     """A uv workspace member: its tests (tests/, pytest's default names), other .py files outside src/ (`sources`,
     with `dependencies`), and its wheel, built by its own build backend from pyproject.toml (`pants package`, like `uv
     build --wheel`). A src layout has its own BUILD in src/: Pants takes a target's source root from the directory of
-    its BUILD file. `typecheck="sources"`: ty on the package only, not the tests; `lint=False`: no ruff."""
-    files(name="project", sources=["pyproject.toml", "README.md", "LICENSE*", "setup.py"])
+    its BUILD file (`python_package`). `typecheck="sources"`: ty on the package only, not the tests; `lint=False`: no
+    ruff; `root_config=False`: ruff and ty do not read the root pyproject.toml."""
+    files(name="project", sources=["pyproject.toml", "README.md", "LICENSE*", "setup.py", "openapi.json"])
     lib = [f"{build_file_dir()}/src"] if src_layout else []
     no_ruff = dict(skip_ruff_check=not lint, skip_ruff_format=not lint)
+    config = ["//:config"] if root_config else []
     if sources:
         python_sources(
             name="src",
-            sources=[*sources, *(f"!{t}" for t in TESTS)],
-            dependencies=list(dependencies),
+            sources=[*sources, "!tests/**"],
+            dependencies=[*config, *dependencies],
             skip_ty=not typecheck,
             **no_ruff,
         )
         lib.append(":src")
+    test_checks = dict(skip_ty=typecheck is not True, **no_ruff)
+    # conftest.py and helpers
+    python_test_utils(name="test_utils", sources=["tests/**/*.py", *(f"!{t}" for t in TESTS)], dependencies=config,
+                      **test_checks)
     python_tests(
         name="tests",
         sources=list(TESTS),
-        dependencies=[":project", "//tools:member_cwd", *test_dependencies],
+        dependencies=[":project", "//tools:member_cwd", *config, *test_dependencies],
         # One pytest run for many files, as natively (a file whose tests all skip at import alone exits 5)
         batch_compatibility_tag=str(build_file_dir()),
-        skip_ty=typecheck is not True,
-        **no_ruff,
+        **test_checks,
     )
     python_distribution(
         name="dist",
@@ -95,3 +100,8 @@ def python_member(src_layout=True, sources=(), dist=None, typecheck=True, lint=T
         generate_setup=False,
         sdist=False,
     )
+
+
+def python_package(dependencies=()):
+    """src/ of a src-layout member, in a BUILD of its own (the source root, see python_member)."""
+    python_sources(sources=["**/*.py"], dependencies=["//:config", *dependencies])

@@ -1,1 +1,1 @@
-python_sources(sources=["**/*.py"], dependencies=["//wxtransform:libwxcalc"])
+python_package(dependencies=["//wxtransform:libwxcalc"])
