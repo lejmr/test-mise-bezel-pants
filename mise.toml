@@ -51,6 +51,7 @@ fastapi = ["fastapi/**"]
 hocon-py = ["hocon-py/**", "@group:hocon"]
 wxconfig = ["wxconfig/**", "@group:hocon-py"]
 wxtransform = ["wxtransform/**", "@group:wxcalc", "@group:wxmodel", "@group:wxunits"]
+wxdb = ["wxdb/**", "@group:wxmodel", "@group:wxconfig"]
 
 [tools]
 zig = "0.17.1"
