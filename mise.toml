@@ -70,6 +70,7 @@ admin-api = ["admin-api/**", "@group:fastapi", "@group:wxconfig", "@group:wxdb",
 web-ui = ["web-ui/**"]
 web-client = ["web-client/**", "data-api/openapi.json", "admin-api/openapi.json"]
 web-user = ["web-user/**", "@group:web-ui", "@group:web-client"]
+web-admin = ["web-admin/**", "@group:web-ui", "@group:web-client"]
 
 [tools]
 zig = "0.17.1"
