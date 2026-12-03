@@ -49,4 +49,4 @@ known_versions = ["0.17.6|macos_arm64|72a886253072cd1bb6a5978a33a5a7add848ee315a
 # ruff tells first-party code by the directories it finds (src = ["*/src"], fastapi's "."), but a Pants sandbox holds
 # only one batch of files: a test file without its package beside it sees it as third-party (I001). Every member's
 # top-level package (src layout) and fastapi's docs_src and tests, as natively.
-args = ['--config=lint.isort.known-first-party=[\"docs_src\",\"tests\",\"wxmodel\",\"wxunits\"]']
+args = ['--config=lint.isort.known-first-party=[\"docs_src\",\"tests\",\"wxconfig\",\"wxmodel\",\"wxunits\"]']

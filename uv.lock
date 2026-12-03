@@ -10,6 +10,7 @@ resolution-markers = [
 [manifest]
 members = [
     "fastapi",
+    "wxconfig",
     "wxmodel",
     "wxunits",
     "zig-hocon",
@@ -2832,6 +2833,17 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/5f/ea/56eddba6249fae5361b53eb62e2e25ad86cabec4632d943d356aba8dea1b/wrapt-2.5.2-cp315-cp315t-win_arm64.whl", hash = "sha256:fa642d3781c061579cb138773add4a55b16f99de9ebc41603e89a756cf9e62c6", size = 106397, upload-time = "2026-10-29T23:06:20.826Z" },
     { url = "https://files.pythonhosted.org/packages/77/8b/1ea57b936b70f98e8e7620a352578096d778dbee95b262f73c066d210ffb/wrapt-2.5.2-py3-none-any.whl", hash = "sha256:61eb54e9540ea522c2c4752a57549a83d3c67e6704ed708403d28e067aaf90f0", size = 82025, upload-time = "2026-10-29T23:06:38.56Z" },
 ]
+
+[[package]]
+name = "wxconfig"
+version = "0.1.0"
+source = { editable = "wxconfig" }
+dependencies = [
+    { name = "zig-hocon" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "zig-hocon", editable = "hocon-py" }]
 
 [[package]]
 name = "wxmodel"
