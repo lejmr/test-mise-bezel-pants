@@ -57,3 +57,10 @@ def test_a_newer_file_is_refused(tmp_path):
     conn.close()
     with pytest.raises(RuntimeError, match="newer"):
         Store(sqlite3.connect(path))
+
+
+def test_counts_per_station(store):
+    store.put_station(Station("brno", "Brno", 49.2, 16.6, 240))
+    counts = store.counts()
+    assert counts["praha"] == (24, T0 + timedelta(hours=23))
+    assert counts["brno"] == (0, None)

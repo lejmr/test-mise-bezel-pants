@@ -65,3 +65,14 @@ def test_implausible_value_rejects_the_whole_batch(client, store):
     problems = response.json()["problems"]
     assert {(p["index"], p["variable"]) for p in problems} == {(1, "temp_c"), (1, "humidity_pct")}
     assert store.observations("praha") == []
+
+
+def test_stats_count_values_per_station(client):
+    register(client)
+    register(client, "brno")
+    body = {"station_id": "praha", "readings": [{"time": "2026-11-01T10:00:00Z", "temp_c": 1, "wind_ms": 2}]}
+    client.post("/observations", json=body)
+    stats = {s["station_id"]: s for s in client.get("/ingest/stats").json()}
+    assert stats["praha"]["values"] == 2
+    assert stats["praha"]["newest"].startswith("2026-11-01T10:00:00")
+    assert stats["brno"] == {"station_id": "brno", "values": 0, "newest": None}

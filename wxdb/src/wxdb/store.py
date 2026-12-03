@@ -107,6 +107,15 @@ class Store:
                 by_time.setdefault(time, {})[Variable(variable)] = value
             return [Observation(station_id, datetime.fromtimestamp(t, UTC), values) for t, values in by_time.items()]
 
+    def counts(self) -> dict[str, tuple[int, datetime | None]]:
+        """Per station: how many values are stored and the time of the newest one."""
+        with self._lock:
+            rows = self._conn.execute(
+                "SELECT s.id, count(r.value), max(r.time) FROM station s LEFT JOIN reading r ON r.station_id = s.id "
+                "GROUP BY s.id ORDER BY s.id"
+            )
+            return {sid: (n, datetime.fromtimestamp(t, UTC) if t is not None else None) for sid, n, t in rows}
+
     def latest(self, station_id: str) -> Observation | None:
         """The most recent observation of a station."""
         with self._lock:
