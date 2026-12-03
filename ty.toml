@@ -1,2 +1,6 @@
 [environment]
 python-version = "3.13"
+
+[src]
+# build hooks import hatchling, which is a build dependency, not in the environment
+exclude = ["**/hatch_build.py"]
