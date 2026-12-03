@@ -77,3 +77,9 @@ test("station admin page offers proposals and shows the queue", () => {
   expect(html).toContain('data-action="propose" data-station="praha"');
   expect(html).toContain("5.1 °C");
 });
+
+test("each queued correction can be approved or rejected", () => {
+  const html = queueTable([item]);
+  expect(html).toContain('<button data-action="approve" data-id="3">Schválit</button>');
+  expect(html).toContain('<button data-action="reject" data-id="3">Zamítnout</button>');
+});
