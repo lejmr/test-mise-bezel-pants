@@ -4,7 +4,7 @@ from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
 from typing import TextIO
 
-from wxconfig import load
+from wxconfig import Period, load
 from wxmodel import Variable
 from wxstore import Store
 from wxtransform import daily
@@ -32,6 +32,12 @@ def summary(store: Store, station_id: str, days: int, out: TextIO, now: datetime
     return 0
 
 
+def prune(store: Store, retention: Period, out: TextIO, now: datetime) -> int:
+    before = retention.before(now)
+    print(f"deleted {store.prune(before)} readings older than {before:%Y-%m-%d}", file=out)
+    return 0
+
+
 def main(argv: Sequence[str] | None = None, out: TextIO = sys.stdout, now: datetime | None = None) -> int:
     parser = argparse.ArgumentParser(prog="wx")
     commands = parser.add_subparsers(dest="command", required=True)
@@ -39,11 +45,15 @@ def main(argv: Sequence[str] | None = None, out: TextIO = sys.stdout, now: datet
     s = commands.add_parser("summary", help="daily min, max and mean of a station")
     s.add_argument("station")
     s.add_argument("--days", type=int, default=7)
+    commands.add_parser("prune", help="delete observations older than database.retention")
     args = parser.parse_args(argv)
-    store = Store.open(load().database)
+    settings = load()
+    store = Store.open(settings.database)
     try:
         if args.command == "stations":
             return stations(store, out)
+        if args.command == "prune":
+            return prune(store, settings.database.retention, out, now or datetime.now(UTC))
         return summary(store, args.station, args.days, out, now or datetime.now(UTC))
     finally:
         store.close()
