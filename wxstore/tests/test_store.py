@@ -4,8 +4,8 @@ from datetime import UTC, datetime, timedelta
 import pytest
 
 from wxconfig import load
-from wxdb import Store
 from wxmodel import Observation, Station, Variable
+from wxstore import Store
 
 PRAHA = Station("praha", "Praha-Libuš", 50.008, 14.447, 302)
 T0 = datetime(2026, 11, 1, 10, tzinfo=UTC)
