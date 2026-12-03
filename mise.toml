@@ -26,6 +26,11 @@ depends_add = ["custom:wxcalc"]
 [monorepo.projects."uv:admin-api"]
 depends_add = ["custom:wxqc"]
 
+# the root package.json only holds the Bun workspace; as a project it would own every root file (pyproject.toml,
+# biome.json, ...) and a change there would select nothing else
+[monorepo.projects."node:wx"]
+remove = true
+
 [settings]
 # for task_config.cascade and input_groups
 experimental = true
@@ -58,6 +63,7 @@ wxdb = ["wxdb/**", "@group:wxmodel", "@group:wxconfig"]
 ingest-api = ["ingest-api/**", "@group:fastapi", "@group:wxconfig", "@group:wxdb", "@group:wxmodel"]
 data-api = ["data-api/**", "@group:fastapi", "@group:wxconfig", "@group:wxdb", "@group:wxmodel", "@group:wxtransform"]
 admin-api = ["admin-api/**", "@group:fastapi", "@group:wxconfig", "@group:wxdb", "@group:wxmodel", "@group:wxqc", "@group:wxtransform"]
+web-ui = ["web-ui/**"]
 
 [tools]
 zig = "0.17.1"

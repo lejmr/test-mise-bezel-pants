@@ -1,0 +1,30 @@
+# Web members (Bun workspace): tasks.<name>.extends = "web-<name>" in the member's mise.toml
+# sources (groups in the root mise.toml): format reads the member's own tree, the others the members it uses too;
+# install has none, it runs every time and so does not make the tasks after it run
+
+[tasks.install]
+description = "Install the Bun workspace's node_modules once, before any web task"
+run = "bun install --frozen-lockfile"
+
+[task_templates.web-format]
+depends = ["//:install"]
+run = "bun x biome check ."
+sources = ["@group:root", "**/*", "@group:ignored"]
+
+[task_templates.web-typecheck]
+depends = ["//:install"]
+run = "bun run typecheck"
+sources = ["@group:root", "@group:{{ config_root | split(pat='/') | last }}", "@group:ignored"]
+
+[task_templates.web-test]
+depends = ["//:install"]
+run = "bun test"
+sources = ["@group:root", "@group:{{ config_root | split(pat='/') | last }}", "@group:ignored"]
+
+[task_templates.web-build]
+depends = ["//:install"]
+run = "bun run build"
+sources = ["@group:root", "@group:{{ config_root | split(pat='/') | last }}", "@group:ignored"]
+
+[task_templates.web-validate]
+depends = ["format", "typecheck", "test", "build"]
