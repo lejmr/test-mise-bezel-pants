@@ -143,6 +143,63 @@
         "title": "QcReport",
         "type": "object"
       },
+      "QueueItem": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "kinds": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Kinds",
+            "type": "array"
+          },
+          "original": {
+            "title": "Original",
+            "type": "number"
+          },
+          "proposed": {
+            "title": "Proposed",
+            "type": "number"
+          },
+          "severity": {
+            "title": "Severity",
+            "type": "number"
+          },
+          "station_id": {
+            "title": "Station Id",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "time": {
+            "format": "date-time",
+            "title": "Time",
+            "type": "string"
+          },
+          "variable": {
+            "title": "Variable",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "station_id",
+          "time",
+          "variable",
+          "original",
+          "proposed",
+          "status",
+          "kinds",
+          "severity"
+        ],
+        "title": "QueueItem",
+        "type": "object"
+      },
       "StationFlag": {
         "properties": {
           "kinds": {
@@ -332,6 +389,57 @@
           }
         },
         "summary": "Propose Corrections"
+      }
+    },
+    "/corrections/queue": {
+      "get": {
+        "description": "Pending corrections, most severe first: flagged by more checks, then the larger change.",
+        "operationId": "queue_corrections_queue_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "station_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Station Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/QueueItem"
+                  },
+                  "title": "Response Queue Corrections Queue Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Queue"
       }
     },
     "/corrections/{correction_id}/approve": {
