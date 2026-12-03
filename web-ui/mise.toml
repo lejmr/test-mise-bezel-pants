@@ -1,0 +1,6 @@
+# a library without a build: the apps bundle its sources
+[tasks]
+format.extends = "web-format"
+typecheck.extends = "web-typecheck"
+test.extends = "web-test"
+validate.depends = ["format", "typecheck", "test"]
