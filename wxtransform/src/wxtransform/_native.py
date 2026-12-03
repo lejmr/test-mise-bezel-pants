@@ -28,6 +28,7 @@ def _load() -> ctypes.CDLL:
         "wx_sea_level_pressure": [ctypes.c_double, ctypes.c_double, ctypes.c_double, _double_p],
         "wx_relative_humidity": [ctypes.c_double, ctypes.c_double, _double_p],
         "wx_wind_mean": [_double_p, _double_p, ctypes.c_size_t, _double_p, _double_p],
+        "wx_precip_intensity": [ctypes.c_double, ctypes.POINTER(ctypes.c_int)],
     }
     for name, argtypes in signatures.items():
         fn = getattr(lib, name)
@@ -96,3 +97,12 @@ def wind_mean(speeds_ms: list[float], directions_deg: list[float]) -> tuple[floa
     )
     _check(status, "wind_mean")
     return speed.value, direction.value
+
+
+INTENSITY = ("none", "light", "moderate", "heavy", "violent")
+
+
+def precip_intensity(mm_per_hour: float) -> str:
+    out = ctypes.c_int()
+    _check(_lib.wx_precip_intensity(mm_per_hour, ctypes.byref(out)), "precip_intensity")
+    return INTENSITY[out.value]
