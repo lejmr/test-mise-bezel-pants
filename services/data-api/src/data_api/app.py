@@ -35,6 +35,7 @@ class Point(BaseModel):
     precip_mm: float | None = None
     dew_point_c: float | None = None
     heat_index_c: float | None = None
+    apparent_c: float | None = None
     precip_intensity: str | None = None
     corrected: list[str] = []
 
@@ -68,6 +69,7 @@ def _point(
         time=obs.time,
         dew_point_c=derived.dew_point_c,
         heat_index_c=derived.heat_index_c,
+        apparent_c=derived.apparent_c,
         precip_intensity=None if precip is None else precip_intensity(precip * per_hour),
         corrected=sorted(v.value for t, v in corrected if t == obs.time),
         **{v.value: value for v, value in obs.values.items()},

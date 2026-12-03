@@ -13,7 +13,15 @@ export function failure(message: string): string {
   return `<p role="alert">Data nejsou k dispozici: ${escapeHtml(message)}</p>`;
 }
 
-const SHOWN = ["temp_c", "humidity_pct", "dew_point_c", "heat_index_c", "wind_ms", "precip_mm"] as const;
+const SHOWN = [
+  "temp_c",
+  "humidity_pct",
+  "dew_point_c",
+  "heat_index_c",
+  "apparent_c",
+  "wind_ms",
+  "precip_mm",
+] as const;
 
 const INTENSITY: Record<string, string> = {
   none: "bez srážek",
