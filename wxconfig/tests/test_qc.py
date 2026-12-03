@@ -24,3 +24,9 @@ def test_effective_shows_the_merged_values(tmp_path: Path):
     assert "9443" in text
     assert "/data/wx.db" in text
     assert "${" not in text
+
+
+def test_ingest_batch_limit_default_and_override(tmp_path: Path):
+    assert load(env={}).ingest.max_batch == 1000
+    (tmp_path / "small.conf").write_text("ingest.max-batch = 10\n")
+    assert load("small", tmp_path, env={}).ingest.max_batch == 10
