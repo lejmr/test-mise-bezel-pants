@@ -1,4 +1,13 @@
 export {
+  type AdminClient,
+  adminClient,
+  type Correction,
+  type Proposed,
+  type QcReport,
+  type QueueItem,
+  type StationFlag,
+} from "./admin.ts";
+export {
   type DataClient,
   dataClient,
   type Page,
