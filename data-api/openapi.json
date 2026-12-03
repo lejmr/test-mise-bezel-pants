@@ -14,6 +14,42 @@
         "title": "HTTPValidationError",
         "type": "object"
       },
+      "Page": {
+        "properties": {
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "points": {
+            "items": {
+              "$ref": "#/components/schemas/Point"
+            },
+            "title": "Points",
+            "type": "array"
+          },
+          "station_id": {
+            "title": "Station Id",
+            "type": "string"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "station_id",
+          "points",
+          "total",
+          "offset",
+          "limit"
+        ],
+        "title": "Page",
+        "type": "object"
+      },
       "Point": {
         "properties": {
           "dew_point_c": {
@@ -384,7 +420,7 @@
     },
     "/stations/{station_id}/series": {
       "get": {
-        "description": "Observations from `start` (inclusive) to `end` (exclusive), oldest first.",
+        "description": "Observations from `start` (inclusive) to `end` (exclusive), oldest first, a page at a time.",
         "operationId": "series_stations__station_id__series_get",
         "parameters": [
           {
@@ -429,6 +465,29 @@
               ],
               "title": "End"
             }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 500,
+              "maximum": 5000,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
           }
         ],
         "responses": {
@@ -436,7 +495,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Series"
+                  "$ref": "#/components/schemas/Page"
                 }
               }
             },
