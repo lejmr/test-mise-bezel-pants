@@ -68,6 +68,7 @@ ingest-api = ["ingest-api/**", "@group:fastapi", "@group:wxconfig", "@group:wxdb
 data-api = ["data-api/**", "@group:fastapi", "@group:wxconfig", "@group:wxdb", "@group:wxmodel", "@group:wxtransform"]
 admin-api = ["admin-api/**", "@group:fastapi", "@group:wxconfig", "@group:wxdb", "@group:wxmodel", "@group:wxqc", "@group:wxtransform"]
 simulator = ["simulator/**", "@group:wxmodel"]
+e2e = ["e2e/**", "@group:admin-api", "@group:data-api", "@group:ingest-api", "@group:simulator", "@group:wxconfig", "@group:wxdb"]
 web-ui = ["web-ui/**"]
 web-client = ["web-client/**", "data-api/openapi.json", "admin-api/openapi.json"]
 web-user = ["web-user/**", "@group:web-ui", "@group:web-client"]

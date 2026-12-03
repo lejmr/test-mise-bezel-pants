@@ -1,0 +1,9 @@
+# no package ([tool.uv] package = false), so no build: the templates' wait_for = ["build"] would be "task not found".
+# An empty wait_for does not override a template's, a non-empty one does. The checks still wait for the test (it
+# rewrites files a snapshot of the sources would see); the test waits for sync, a dependency anyway
+[tasks]
+format = { extends = "python-format", wait_for = ["test"] }
+lint = { extends = "python-lint", wait_for = ["test"] }
+typecheck = { extends = "python-typecheck", wait_for = ["test"] }
+test = { extends = "python-test", wait_for = ["//:sync"] }
+validate.depends = ["format", "lint", "typecheck", "test"]
