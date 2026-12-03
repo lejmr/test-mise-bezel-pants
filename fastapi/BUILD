@@ -6,6 +6,7 @@ python_member(
     sources=["**/*.py"],
     typecheck=False,
     root_config=False,  # its own [tool.ruff]
+    test_utils=True,
     test_dependencies=[":src", ":data", ":dist"],
 )
 files(name="data", sources=["docs_src/**/*", "!**/*.py", "docs/en/docs/img/favicon.png"])
