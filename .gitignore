@@ -15,3 +15,5 @@ hocon-py/LICENSE
 fastapi/coverage/
 # copied in by hatch_build.py
 wxtransform/src/wxtransform/_lib/
+# copied in by hatch_build.py
+admin-api/src/admin_api/corrections/_lib/
