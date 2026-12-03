@@ -12,6 +12,7 @@ Weather calculations as a C ABI shared library, written in Zig. No dependencies 
 | `wx_relative_humidity(temp_c, dew_point_c, out)` | inverse of `wx_dew_point` |
 | `wx_wind_mean(speed_ms, direction_deg, n, out_speed, out_direction)` | vector mean of wind readings |
 | `wx_precip_intensity(mm_per_hour, out)` | WMO rain intensity class 0 to 4 |
+| `wx_apparent_temperature(temp_c, rh_pct, wind_ms, out)` | Steadman's apparent temperature without radiation |
 
 Every function returns `WX_OK` (0) or `WX_INVALID_ARGUMENT` (1). The header is `include/wxcalc.h`.
 
