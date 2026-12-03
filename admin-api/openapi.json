@@ -1,6 +1,30 @@
 {
   "components": {
     "schemas": {
+      "AuditEntry": {
+        "properties": {
+          "action": {
+            "title": "Action",
+            "type": "string"
+          },
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "correction_id": {
+            "title": "Correction Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "correction_id",
+          "action",
+          "at"
+        ],
+        "title": "AuditEntry",
+        "type": "object"
+      },
       "CorrectionOut": {
         "properties": {
           "id": {
@@ -291,6 +315,29 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/audit": {
+      "get": {
+        "description": "Every decision about a correction, newest first.",
+        "operationId": "audit_audit_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/AuditEntry"
+                  },
+                  "title": "Response Audit Audit Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Audit"
+      }
+    },
     "/corrections": {
       "get": {
         "operationId": "corrections_corrections_get",

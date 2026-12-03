@@ -49,3 +49,16 @@ def test_queue_puts_the_most_severe_first(client, store):
     queue = client.get("/corrections/queue").json()
     assert [(q["time"][11:13], q["kinds"]) for q in queue] == [("06", ["spike", "step"]), ("07", ["step"])]
     assert queue[0]["severity"] > queue[1]["severity"]
+
+
+def test_audit_newest_first(client, store):
+    store.put_observations(hourly([5.0, 5.2, 5.1, 5.3, 5.2, 5.1, 25.0, 5.2, 5.1, 5.3, 5.2, 5.1, 5.2]))
+    client.post("/qc/praha")
+    client.post("/corrections/propose/praha")
+    first, second = client.get("/corrections").json()
+    client.post(f"/corrections/{first['id']}/approve")
+    client.post(f"/corrections/{second['id']}/reject")
+    assert [(e["correction_id"], e["action"]) for e in client.get("/audit").json()] == [
+        (second["id"], "rejected"),
+        (first["id"], "approved"),
+    ]
