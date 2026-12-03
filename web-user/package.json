@@ -1,0 +1,14 @@
+{
+  "name": "@wx/user",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "bun run --cwd ../web-client gen && vite",
+    "typecheck": "bun run --cwd ../web-client gen && tsc --noEmit",
+    "build": "bun run typecheck && vite build"
+  },
+  "dependencies": {
+    "@wx/client": "workspace:*",
+    "@wx/ui": "workspace:*"
+  }
+}

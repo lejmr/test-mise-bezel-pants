@@ -20,3 +20,10 @@ test("cells are escaped", () => {
 test("an empty table says so across all columns", () => {
   expect(table([], columns)).toContain('<td colspan="2">Žádná data</td>');
 });
+
+test("a column can link", () => {
+  const linked = [
+    { header: "Stanice", cell: (r: { id: string }) => r.id, href: (r: { id: string }) => `#/s/${r.id}` },
+  ];
+  expect(table([{ id: "praha" }], linked)).toContain('<td><a href="#/s/praha">praha</a></td>');
+});
