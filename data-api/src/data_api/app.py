@@ -1,4 +1,5 @@
-from datetime import timedelta
+from collections.abc import Set as AbstractSet
+from datetime import datetime, timedelta
 
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
@@ -6,7 +7,7 @@ from pydantic import AwareDatetime, BaseModel
 
 from wxconfig import Settings, load
 from wxdb import Store
-from wxmodel import Observation
+from wxmodel import Observation, Variable
 from wxtransform import derive, resample
 
 
@@ -26,6 +27,7 @@ class Point(BaseModel):
     precip_mm: float | None = None
     dew_point_c: float | None = None
     heat_index_c: float | None = None
+    corrected: list[str] = []
 
 
 class Series(BaseModel):
@@ -39,13 +41,14 @@ class Page(Series):
     limit: int
 
 
-def _point(obs: Observation) -> Point:
-    """The measured values and what follows from them (dew point, heat index)."""
+def _point(obs: Observation, corrected: AbstractSet[tuple[datetime, Variable]] = frozenset()) -> Point:
+    """The values (corrected where an operator approved it) and what follows from them (dew point, heat index)."""
     derived = derive(obs)
     return Point(
         time=obs.time,
         dew_point_c=derived.dew_point_c,
         heat_index_c=derived.heat_index_c,
+        corrected=sorted(v.value for t, v in corrected if t == obs.time),
         **{v.value: value for v, value in obs.values.items()},
     )
 
@@ -82,11 +85,12 @@ def create_app(store: Store | None = None, settings: Settings | None = None) -> 
         station_or_404(station_id)
         if start and end and end <= start:
             raise HTTPException(422, "end must be after start")
-        observations = app.state.store.observations(station_id, start, end)
+        observations = app.state.store.observations(station_id, start, end, corrected=True)
         page = observations[offset : offset + limit]
+        fixed = app.state.store.corrected_values(station_id)
         return Page(
             station_id=station_id,
-            points=[_point(o) for o in page],
+            points=[_point(o, fixed) for o in page],
             total=len(observations),
             offset=offset,
             limit=limit,
@@ -101,7 +105,9 @@ def create_app(store: Store | None = None, settings: Settings | None = None) -> 
     ) -> Series:
         """The series averaged to fixed steps (precipitation summed), each point at the start of its step."""
         station_or_404(station_id)
-        observations = resample(app.state.store.observations(station_id, start, end), timedelta(minutes=step_minutes))
+        observations = resample(
+            app.state.store.observations(station_id, start, end, corrected=True), timedelta(minutes=step_minutes)
+        )
         return Series(station_id=station_id, points=[_point(o) for o in observations])
 
     @app.get("/stations/{station_id}/latest")
@@ -110,6 +116,7 @@ def create_app(store: Store | None = None, settings: Settings | None = None) -> 
         obs = app.state.store.latest(station_id)
         if obs is None:
             raise HTTPException(404, f"no observations of {station_id}")
-        return _point(obs)
+        (fixed,) = app.state.store.observations(station_id, obs.time, obs.time + timedelta(seconds=1), corrected=True)
+        return _point(fixed, app.state.store.corrected_values(station_id))
 
     return app
