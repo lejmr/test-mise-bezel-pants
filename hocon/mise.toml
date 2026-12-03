@@ -3,6 +3,7 @@ zig = "0.16.0"
 
 [tasks]
 format.extends = "zig-format"
-build.extends = "zig-build"
+# `python` copies libhocon into hocon-py/zig_hocon/, where the Python member loads it from
+build = { extends = "zig-build", run = "zig build -Doptimize=ReleaseFast install python" }
 test.extends = "zig-test"
 validate.extends = "zig-validate"

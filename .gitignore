@@ -8,3 +8,6 @@ dist/
 build/
 .pytest_cache/
 .ruff_cache/
+# built by `zig build python` in hocon
+hocon-py/zig_hocon/libhocon.*
+hocon-py/LICENSE
