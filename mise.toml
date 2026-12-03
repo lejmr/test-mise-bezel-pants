@@ -2,7 +2,7 @@
 monorepo_root = true
 
 [monorepo]
-config_roots = ["*"]
+config_roots = ["*", "services/*"]
 
 # members without a manifest mise reads (uv, node): the Zig ones
 [monorepo.projects."custom:hocon"]
@@ -63,14 +63,14 @@ hocon-py = ["hocon-py/**", "@group:hocon"]
 wxconfig = ["wxconfig/**", "@group:hocon-py"]
 wxtransform = ["wxtransform/**", "@group:wxcalc", "@group:wxmodel"]
 wxstore = ["wxstore/**", "@group:wxmodel", "@group:wxconfig"]
-ingest-api = ["ingest-api/**", "@group:fastapi", "@group:wxconfig", "@group:wxstore", "@group:wxmodel"]
-data-api = ["data-api/**", "@group:fastapi", "@group:wxconfig", "@group:wxstore", "@group:wxmodel", "@group:wxtransform"]
-admin-api = ["admin-api/**", "@group:fastapi", "@group:wxconfig", "@group:wxcorrect", "@group:wxstore", "@group:wxmodel"]
+ingest-api = ["services/ingest-api/**", "@group:fastapi", "@group:wxconfig", "@group:wxstore", "@group:wxmodel"]
+data-api = ["services/data-api/**", "@group:fastapi", "@group:wxconfig", "@group:wxstore", "@group:wxmodel", "@group:wxtransform"]
+admin-api = ["services/admin-api/**", "@group:fastapi", "@group:wxconfig", "@group:wxcorrect", "@group:wxstore", "@group:wxmodel"]
 wxcorrect = ["wxcorrect/**", "@group:wxconfig", "@group:wxmodel", "@group:wxqc", "@group:wxtransform"]
 simulator = ["simulator/**", "@group:wxmodel"]
 e2e = ["e2e/**", "@group:admin-api", "@group:data-api", "@group:ingest-api", "@group:simulator", "@group:wxconfig", "@group:wxstore"]
 web-ui = ["web-ui/**"]
-web-client = ["web-client/**", "data-api/openapi.json", "admin-api/openapi.json"]
+web-client = ["web-client/**", "services/data-api/openapi.json", "services/admin-api/openapi.json"]
 web-user = ["web-user/**", "@group:web-ui", "@group:web-client"]
 web-admin = ["web-admin/**", "@group:web-ui", "@group:web-client"]
 
