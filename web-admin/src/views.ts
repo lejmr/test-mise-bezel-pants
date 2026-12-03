@@ -64,6 +64,9 @@ export function stationAdmin(
       ? `<p>Zkontrolováno ${report.checked} měření, podezřelých hodnot: ${report.flags.length}.</p>`
       : "",
     "<h2>Ke schválení</h2>",
+    queue.length
+      ? `<p><button data-action="approve-all" data-station="${id}">Schválit vše (${queue.length})</button></p>`
+      : "",
     queueTable(queue),
     "<h2>Příznaky</h2>",
     flagTable(flags),
