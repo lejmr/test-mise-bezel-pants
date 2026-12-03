@@ -1,5 +1,5 @@
 [tool.uv.workspace]
-members = ["fastapi", "wxmodel", "wxunits", "hocon-py", "wxconfig"]
+members = ["fastapi", "wxmodel", "wxunits", "hocon-py", "wxconfig", "wxtransform"]
 
 [dependency-groups]
 dev = [
@@ -24,3 +24,7 @@ python-version = "3.13"
 constraint-dependencies = ["sentry-sdk<3"]
 # setuptools installs an editable package through an import hook that a type checker cannot follow; compat writes a .pth
 config-settings-package = { zig-hocon = { editable_mode = "compat" } }
+
+[tool.ty.src]
+# build hooks import hatchling, which is a build dependency, not in the environment
+exclude = ["**/hatch_build.py"]
