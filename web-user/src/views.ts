@@ -1,5 +1,5 @@
-import type { Station } from "@wx/client";
-import { escapeHtml, table } from "@wx/ui";
+import type { Point, Station } from "@wx/client";
+import { escapeHtml, formatTime, formatValue, LABELS, lineChart, table } from "@wx/ui";
 
 export function stationList(stations: Station[]): string {
   return `<h1>Stanice</h1>${table(stations, [
@@ -10,4 +10,21 @@ export function stationList(stations: Station[]): string {
 
 export function failure(message: string): string {
   return `<p role="alert">Data nejsou k dispozici: ${escapeHtml(message)}</p>`;
+}
+
+const SHOWN = ["temp_c", "humidity_pct", "dew_point_c", "heat_index_c", "wind_ms", "precip_mm"] as const;
+
+export function latestPanel(point: Point): string {
+  const rows = SHOWN.map((v) => `<dt>${LABELS[v]}</dt><dd>${formatValue(v, point[v])}</dd>`).join("");
+  return `<section><h2>Poslední měření ${formatTime(point.time)}</h2><dl>${rows}</dl></section>`;
+}
+
+export function stationPage(station: Station, points: Point[], latest: Point | null): string {
+  const chart = lineChart(points.map((p) => ({ time: p.time, value: p.temp_c ?? null })));
+  return [
+    `<p><a href="#/">← Stanice</a></p>`,
+    `<h1>${escapeHtml(station.name)}</h1>`,
+    latest ? latestPanel(latest) : "<p>Zatím žádná měření.</p>",
+    `<section><h2>${LABELS.temp_c}</h2>${chart}</section>`,
+  ].join("");
 }
