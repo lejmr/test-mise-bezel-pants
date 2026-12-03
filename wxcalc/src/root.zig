@@ -1,0 +1,145 @@
+const std = @import("std");
+
+const ok: c_int = 0;
+const invalid_argument: c_int = 1;
+
+pub const Summary = extern struct {
+    min: f64,
+    max: f64,
+    mean: f64,
+};
+
+export fn wx_moving_average(in: [*]const f64, n: usize, window: usize, out: [*]f64) c_int {
+    if (n == 0 or window == 0) return invalid_argument;
+    var sum: f64 = 0;
+    for (0..n) |i| {
+        sum += in[i];
+        if (i >= window) sum -= in[i - window];
+        out[i] = sum / @as(f64, @floatFromInt(@min(i + 1, window)));
+    }
+    return ok;
+}
+
+export fn wx_summary(in: [*]const f64, n: usize, out: *Summary) c_int {
+    if (n == 0) return invalid_argument;
+    var lo = in[0];
+    var hi = in[0];
+    var sum: f64 = 0;
+    for (in[0..n]) |v| {
+        lo = @min(lo, v);
+        hi = @max(hi, v);
+        sum += v;
+    }
+    out.* = .{ .min = lo, .max = hi, .mean = sum / @as(f64, @floatFromInt(n)) };
+    return ok;
+}
+
+export fn wx_dew_point(temp_c: f64, rh_pct: f64, out: *f64) c_int {
+    if (!(rh_pct > 0 and rh_pct <= 100)) return invalid_argument;
+    const a = 17.62;
+    const b = 243.12;
+    const gamma = @log(rh_pct / 100.0) + a * temp_c / (b + temp_c);
+    out.* = b * gamma / (a - gamma);
+    return ok;
+}
+
+export fn wx_heat_index(temp_c: f64, rh_pct: f64, out: *f64) c_int {
+    if (!(rh_pct >= 0 and rh_pct <= 100)) return invalid_argument;
+    const t = temp_c * 9.0 / 5.0 + 32.0;
+    const rh = rh_pct;
+
+    // The regression is only valid from 80 F; Steadman's simple formula decides whether to use it.
+    const simple = 0.5 * (t + 61.0 + (t - 68.0) * 1.2 + rh * 0.094);
+    if ((simple + t) / 2.0 < 80.0) {
+        out.* = temp_c;
+        return ok;
+    }
+
+    var hi = -42.379 + 2.04901523 * t + 10.14333127 * rh - 0.22475541 * t * rh -
+        0.00683783 * t * t - 0.05481717 * rh * rh + 0.00122874 * t * t * rh +
+        0.00085282 * t * rh * rh - 0.00000199 * t * t * rh * rh;
+    if (rh < 13 and t >= 80 and t <= 112) {
+        hi -= (13 - rh) / 4 * @sqrt((17 - @abs(t - 95)) / 17);
+    } else if (rh > 85 and t >= 80 and t <= 87) {
+        hi += (rh - 85) / 10 * (87 - t) / 5;
+    }
+    out.* = (hi - 32.0) * 5.0 / 9.0;
+    return ok;
+}
+
+const testing = std.testing;
+
+test "moving average uses shorter prefix windows at the start" {
+    const in = [_]f64{ 1, 2, 3, 4, 5 };
+    var out: [5]f64 = undefined;
+    try testing.expectEqual(ok, wx_moving_average(&in, in.len, 3, &out));
+    try testing.expectEqualSlices(f64, &.{ 1, 1.5, 2, 3, 4 }, &out);
+}
+
+test "moving average with window 1 is identity and window above n is a running mean" {
+    const in = [_]f64{ 2, 4, 6 };
+    var out: [3]f64 = undefined;
+    try testing.expectEqual(ok, wx_moving_average(&in, in.len, 1, &out));
+    try testing.expectEqualSlices(f64, &in, &out);
+    try testing.expectEqual(ok, wx_moving_average(&in, in.len, 10, &out));
+    try testing.expectEqualSlices(f64, &.{ 2, 3, 4 }, &out);
+}
+
+test "moving average rejects empty input and zero window" {
+    var out: [1]f64 = undefined;
+    const in = [_]f64{1};
+    try testing.expectEqual(invalid_argument, wx_moving_average(&in, 0, 3, &out));
+    try testing.expectEqual(invalid_argument, wx_moving_average(&in, 1, 0, &out));
+}
+
+test "summary reports min, max and mean" {
+    const in = [_]f64{ 3, -1, 4, 1, 5 };
+    var s: Summary = undefined;
+    try testing.expectEqual(ok, wx_summary(&in, in.len, &s));
+    try testing.expectEqual(@as(f64, -1), s.min);
+    try testing.expectEqual(@as(f64, 5), s.max);
+    try testing.expectApproxEqAbs(@as(f64, 2.4), s.mean, 1e-12);
+}
+
+test "summary rejects empty input" {
+    var s: Summary = undefined;
+    const in = [_]f64{1};
+    try testing.expectEqual(invalid_argument, wx_summary(&in, 0, &s));
+}
+
+test "dew point equals air temperature at 100 percent humidity" {
+    var d: f64 = undefined;
+    try testing.expectEqual(ok, wx_dew_point(20, 100, &d));
+    try testing.expectApproxEqAbs(@as(f64, 20), d, 1e-9);
+}
+
+test "dew point matches reference value" {
+    var d: f64 = undefined;
+    try testing.expectEqual(ok, wx_dew_point(25, 60, &d));
+    try testing.expectApproxEqAbs(@as(f64, 16.69), d, 0.05);
+}
+
+test "dew point rejects humidity outside (0, 100]" {
+    var d: f64 = undefined;
+    try testing.expectEqual(invalid_argument, wx_dew_point(20, 0, &d));
+    try testing.expectEqual(invalid_argument, wx_dew_point(20, 101, &d));
+}
+
+test "heat index below 26.7 C is the air temperature" {
+    var h: f64 = undefined;
+    try testing.expectEqual(ok, wx_heat_index(15, 50, &h));
+    try testing.expectEqual(@as(f64, 15), h);
+}
+
+test "heat index matches NWS table" {
+    var h: f64 = undefined;
+    // 90 F at 70 percent humidity is about 106 F in the NWS chart.
+    try testing.expectEqual(ok, wx_heat_index(32.2222, 70, &h));
+    try testing.expectApproxEqAbs((106.0 - 32.0) * 5.0 / 9.0, h, 0.6);
+}
+
+test "heat index rejects humidity outside [0, 100]" {
+    var h: f64 = undefined;
+    try testing.expectEqual(invalid_argument, wx_heat_index(30, -1, &h));
+    try testing.expectEqual(invalid_argument, wx_heat_index(30, 100.5, &h));
+}
