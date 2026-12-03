@@ -6,22 +6,26 @@ from pathlib import Path
 from wxconfig import DatabaseSettings
 from wxmodel import Observation, Station, Variable
 
-SCHEMA = """
-CREATE TABLE IF NOT EXISTS station (
+# Migrations in order; PRAGMA user_version counts the applied ones, so an old file is brought up to date on open.
+MIGRATIONS = [
+    """
+CREATE TABLE station (
     id TEXT PRIMARY KEY,
     name TEXT NOT NULL,
     latitude REAL NOT NULL,
     longitude REAL NOT NULL,
     elevation_m REAL NOT NULL
 );
-CREATE TABLE IF NOT EXISTS reading (
+CREATE TABLE reading (
     station_id TEXT NOT NULL REFERENCES station(id),
     time INTEGER NOT NULL,  -- seconds since the epoch, UTC
     variable TEXT NOT NULL,
     value REAL,
     PRIMARY KEY (station_id, time, variable)
 );
-"""
+""",
+    "CREATE INDEX reading_time ON reading(time);",
+]
 
 
 def _epoch(time: datetime) -> int:
@@ -32,7 +36,19 @@ class Store:
     def __init__(self, conn: sqlite3.Connection):
         self._conn = conn
         self._conn.execute("PRAGMA foreign_keys = ON")
-        self._conn.executescript(SCHEMA)
+        self._migrate()
+
+    def _migrate(self) -> None:
+        (version,) = self._conn.execute("PRAGMA user_version").fetchone()
+        if version > len(MIGRATIONS):
+            raise RuntimeError(f"database schema {version} is newer than this wxdb ({len(MIGRATIONS)})")
+        for number, script in enumerate(MIGRATIONS[version:], start=version + 1):
+            with self._conn:
+                self._conn.executescript(f"BEGIN; {script} PRAGMA user_version = {number}; COMMIT;")
+
+    @property
+    def schema_version(self) -> int:
+        return self._conn.execute("PRAGMA user_version").fetchone()[0]
 
     @classmethod
     def open(cls, settings: DatabaseSettings) -> "Store":
@@ -69,12 +85,25 @@ class Store:
             c.executemany("INSERT OR REPLACE INTO reading VALUES (?, ?, ?, ?)", rows)
         return len(rows)
 
-    def observations(self, station_id: str) -> list[Observation]:
-        """Every observation of a station, oldest first."""
+    def observations(
+        self, station_id: str, start: datetime | None = None, end: datetime | None = None
+    ) -> list[Observation]:
+        """Observations of a station from `start` (inclusive) to `end` (exclusive), oldest first."""
+        lo = _epoch(start) if start else -(2**62)
+        hi = _epoch(end) if end else 2**62
         rows = self._conn.execute(
-            "SELECT time, variable, value FROM reading WHERE station_id = ? ORDER BY time, variable", (station_id,)
+            "SELECT time, variable, value FROM reading WHERE station_id = ? AND time >= ? AND time < ? "
+            "ORDER BY time, variable",
+            (station_id, lo, hi),
         )
         by_time: dict[int, dict[Variable, float | None]] = {}
         for time, variable, value in rows:
             by_time.setdefault(time, {})[Variable(variable)] = value
         return [Observation(station_id, datetime.fromtimestamp(t, UTC), values) for t, values in by_time.items()]
+
+    def latest(self, station_id: str) -> Observation | None:
+        """The most recent observation of a station."""
+        row = self._conn.execute("SELECT max(time) FROM reading WHERE station_id = ?", (station_id,)).fetchone()
+        if row[0] is None:
+            return None
+        return self.observations(station_id, datetime.fromtimestamp(row[0], UTC))[0]
