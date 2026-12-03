@@ -53,3 +53,13 @@ def test_points_carry_the_rain_intensity(client, store):
     point = client.get("/stations/praha/latest").json()
     assert point["precip_intensity"] == "moderate"  # 1.5 mm in 20 minutes is 4.5 mm/h
     assert client.get("/stations/praha/series", params={"limit": 1}).json()["points"][0]["precip_intensity"] is None
+
+
+def test_series_as_csv(client):
+    response = client.get("/stations/praha/series.csv", params={"end": "2026-11-01T00:40:00Z"})
+    assert response.headers["content-type"].startswith("text/plain")
+    assert response.text.splitlines() == [
+        "time,temp_c,humidity_pct,wind_ms,precip_mm,corrected",
+        "2026-11-01T00:00:00+00:00,0.0,80.0,,,",
+        "2026-11-01T00:20:00+00:00,1.0,80.0,,,",
+    ]
