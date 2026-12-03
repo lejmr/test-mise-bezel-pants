@@ -104,6 +104,14 @@ pub export fn wx_wind_mean(speed_ms: [*]const f64, direction_deg: [*]const f64, 
     return ok;
 }
 
+/// Rain intensity class of an hourly amount (WMO): 0 none, 1 light (< 2.5 mm/h), 2 moderate (< 10), 3 heavy (< 50),
+/// 4 violent.
+pub export fn wx_precip_intensity(mm_per_hour: f64, out: *c_int) c_int {
+    if (!(mm_per_hour >= 0)) return invalid_argument;
+    out.* = if (mm_per_hour == 0) 0 else if (mm_per_hour < 2.5) 1 else if (mm_per_hour < 10) 2 else if (mm_per_hour < 50) 3 else 4;
+    return ok;
+}
+
 const testing = std.testing;
 
 test "moving average uses shorter prefix windows at the start" {
@@ -246,4 +254,13 @@ test "wind mean rejects empty input, negative speed and direction above 360" {
     try testing.expectEqual(invalid_argument, wx_wind_mean(&good, &good, 0, &s, &d));
     try testing.expectEqual(invalid_argument, wx_wind_mean(&speed, &good, 1, &s, &d));
     try testing.expectEqual(invalid_argument, wx_wind_mean(&good, &dir, 1, &s, &d));
+}
+
+test "precipitation intensity classes" {
+    var c: c_int = undefined;
+    for ([_]f64{ 0, 0.2, 2.5, 9.9, 10, 49.9, 50, 120 }, [_]c_int{ 0, 1, 2, 2, 3, 3, 4, 4 }) |mm, class| {
+        try testing.expectEqual(ok, wx_precip_intensity(mm, &c));
+        try testing.expectEqual(class, c);
+    }
+    try testing.expectEqual(invalid_argument, wx_precip_intensity(-1, &c));
 }
