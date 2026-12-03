@@ -90,6 +90,8 @@ app.addEventListener("click", async (event) => {
   } else if ((target.action === "approve" || target.action === "reject") && target.id) {
     const id = Number(target.id);
     await act(() => (target.action === "approve" ? adminApi().approve(id) : adminApi().reject(id)));
+  } else if (target.action === "approve-all" && station) {
+    await act(() => adminApi().approveAll(station));
   } else if (target.action === "propose" && station) {
     await act(() => adminApi().propose(station));
   }

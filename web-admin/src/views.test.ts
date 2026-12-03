@@ -94,3 +94,8 @@ test("audit in Czech", () => {
 test("failure is escaped", () => {
   expect(failure("<x>")).toContain("&#60;x&#62;");
 });
+
+test("approve all only when something is queued", () => {
+  expect(stationAdmin(praha, [], null, [item])).toContain('data-action="approve-all" data-station="praha"');
+  expect(stationAdmin(praha, [], null, [])).not.toContain("approve-all");
+});

@@ -7,6 +7,7 @@ export type Correction = components["schemas"]["CorrectionOut"];
 export type QueueItem = components["schemas"]["QueueItem"];
 export type Proposed = components["schemas"]["Proposed"];
 export type AuditEntry = components["schemas"]["AuditEntry"];
+export type Decided = components["schemas"]["Decided"];
 
 /** The admin API; every change carries the operator's token. */
 export function adminClient(base: string, token: string, fetchImpl: Fetch = fetch) {
@@ -24,6 +25,8 @@ export function adminClient(base: string, token: string, fetchImpl: Fetch = fetc
     approve: (correctionId: number) => post<Correction>(`/corrections/${correctionId}/approve`),
     reject: (correctionId: number) => post<Correction>(`/corrections/${correctionId}/reject`),
     audit: () => get<AuditEntry[]>("/audit"),
+    approveAll: (stationId: string, kind?: "step" | "spike" | "flatline") =>
+      post<Decided>("/corrections/approve-all", { station_id: stationId, kind }),
   };
 }
 
