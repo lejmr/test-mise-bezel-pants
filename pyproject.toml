@@ -1,8 +1,9 @@
 [tool.uv.workspace]
-members = ["fastapi", "wxmodel", "wxunits", "hocon-py", "wxconfig", "wxtransform", "wxdb"]
+members = ["fastapi", "wxmodel", "wxunits", "hocon-py", "wxconfig", "wxtransform", "wxdb", "ingest-api"]
 
 [dependency-groups]
 dev = [
+    "httpx>=0.27",
     "pytest>=8",
     "ruff>=0.17.6",
     "ty>=0.0.114",
