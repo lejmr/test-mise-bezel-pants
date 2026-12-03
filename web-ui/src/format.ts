@@ -5,6 +5,7 @@ export const UNITS: Record<string, string> = {
   precip_mm: "mm",
   dew_point_c: "°C",
   heat_index_c: "°C",
+  apparent_c: "°C",
 };
 
 export const LABELS: Record<string, string> = {
@@ -14,6 +15,7 @@ export const LABELS: Record<string, string> = {
   precip_mm: "Srážky",
   dew_point_c: "Rosný bod",
   heat_index_c: "Pocitová teplota",
+  apparent_c: "Zdánlivá teplota",
 };
 
 /** A value with its unit, "–" when missing; one decimal unless told otherwise. */
