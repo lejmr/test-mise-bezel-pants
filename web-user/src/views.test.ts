@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { failure, qualityBadge, stationList, stationPage, stepLinks } from "./views.ts";
+import { failure, periodLinks, qualityBadge, stationList, stationPage, stepLinks } from "./views.ts";
 
 const praha = { id: "praha", name: "Praha-Libuš", latitude: 50, longitude: 14.4, elevation_m: 302 };
 
@@ -62,4 +62,11 @@ test("a chart per measured variable, corrected values marked", () => {
   expect(html).toContain("<h2>Vlhkost</h2>");
   expect(html).not.toContain("<h2>Vítr</h2>");
   expect(html.match(/<circle /g)?.length).toBe(1);
+});
+
+test("period links keep the step", () => {
+  const nav = periodLinks("praha", 60, 7);
+  expect(nav).toContain("<strong>Týden</strong>");
+  expect(nav).toContain('<a href="#/station/praha?step=60&days=1">Den</a>');
+  expect(nav).toContain('<a href="#/station/praha?step=60">Vše</a>');
 });
