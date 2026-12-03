@@ -79,3 +79,8 @@ test("period links keep the step", () => {
   expect(nav).toContain('<a href="#/station/praha?step=60&days=1">Den</a>');
   expect(nav).toContain('<a href="#/station/praha?step=60">Vše</a>');
 });
+
+test("rain intensity next to the amount", () => {
+  const html = stationPage(praha, [], { ...point, precip_mm: 1.5, precip_intensity: "moderate" });
+  expect(html).toContain("<dt>Srážky</dt><dd>1.5 mm (mírné)</dd>");
+});

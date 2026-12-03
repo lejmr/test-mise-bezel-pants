@@ -15,8 +15,21 @@ export function failure(message: string): string {
 
 const SHOWN = ["temp_c", "humidity_pct", "dew_point_c", "heat_index_c", "wind_ms", "precip_mm"] as const;
 
+const INTENSITY: Record<string, string> = {
+  none: "bez srážek",
+  light: "slabé",
+  moderate: "mírné",
+  heavy: "silné",
+  violent: "přívalové",
+};
+
 export function latestPanel(point: Point): string {
-  const rows = SHOWN.map((v) => `<dt>${LABELS[v]}</dt><dd>${formatValue(v, point[v])}</dd>`).join("");
+  const intensity = point.precip_intensity
+    ? ` (${INTENSITY[point.precip_intensity] ?? point.precip_intensity})`
+    : "";
+  const rows = SHOWN.map(
+    (v) => `<dt>${LABELS[v]}</dt><dd>${formatValue(v, point[v])}${v === "precip_mm" ? intensity : ""}</dd>`,
+  ).join("");
   return `<section><h2>Poslední měření ${formatTime(point.time)}</h2><dl>${rows}</dl></section>`;
 }
 
