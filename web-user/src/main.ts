@@ -1,5 +1,6 @@
 import "@wx/ui/style.css";
 import { ApiError, dataClient } from "@wx/client";
+import { keepFresh } from "./refresh.ts";
 import { parseRoute, startOf } from "./route.ts";
 import { failure, stationList, stationPage } from "./views.ts";
 
@@ -32,4 +33,5 @@ async function render(): Promise<void> {
 }
 
 window.addEventListener("hashchange", render);
+keepFresh(render, 60);
 void render();
