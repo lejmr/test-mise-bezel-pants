@@ -1,1 +1,1 @@
-python_package(dependencies=["//admin-api:libwxqc"])
+python_package()

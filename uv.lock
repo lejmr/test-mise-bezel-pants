@@ -16,6 +16,7 @@ members = [
     "ingest-api",
     "simulator",
     "wxconfig",
+    "wxcorrect",
     "wxdb",
     "wxmodel",
     "wxtransform",
@@ -49,9 +50,9 @@ dependencies = [
     { name = "fastapi" },
     { name = "uvicorn" },
     { name = "wxconfig" },
+    { name = "wxcorrect" },
     { name = "wxdb" },
     { name = "wxmodel" },
-    { name = "wxtransform" },
 ]
 
 [package.metadata]
@@ -59,9 +60,9 @@ requires-dist = [
     { name = "fastapi", editable = "fastapi" },
     { name = "uvicorn", specifier = ">=0.30" },
     { name = "wxconfig", editable = "wxconfig" },
+    { name = "wxcorrect", editable = "wxcorrect" },
     { name = "wxdb", editable = "wxdb" },
     { name = "wxmodel", editable = "wxmodel" },
-    { name = "wxtransform", editable = "wxtransform" },
 ]
 
 [[package]]
@@ -2953,6 +2954,23 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [{ name = "zig-hocon", editable = "hocon-py" }]
+
+[[package]]
+name = "wxcorrect"
+version = "0.1.0"
+source = { editable = "wxcorrect" }
+dependencies = [
+    { name = "wxconfig" },
+    { name = "wxmodel" },
+    { name = "wxtransform" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "wxconfig", editable = "wxconfig" },
+    { name = "wxmodel", editable = "wxmodel" },
+    { name = "wxtransform", editable = "wxtransform" },
+]
 
 [[package]]
 name = "wxdb"
