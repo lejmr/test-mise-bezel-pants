@@ -37,6 +37,18 @@ CREATE TABLE flag (
     PRIMARY KEY (station_id, time, variable)
 );
 """,
+    """
+CREATE TABLE correction (
+    id INTEGER PRIMARY KEY,
+    station_id TEXT NOT NULL REFERENCES station(id),
+    time INTEGER NOT NULL,
+    variable TEXT NOT NULL,
+    original REAL NOT NULL,
+    proposed REAL NOT NULL,
+    status TEXT NOT NULL DEFAULT 'pending'  -- pending, approved, rejected
+);
+CREATE UNIQUE INDEX correction_pending ON correction(station_id, time, variable) WHERE status = 'pending';
+""",
 ]
 
 
@@ -47,6 +59,17 @@ class StoredFlag:
     variable: Variable
     value: float
     kinds: tuple[str, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class Correction:
+    id: int
+    station_id: str
+    time: datetime
+    variable: Variable
+    original: float
+    proposed: float
+    status: str
 
 
 def _epoch(time: datetime) -> int:
@@ -151,6 +174,32 @@ class Store:
         return [
             StoredFlag(sid, datetime.fromtimestamp(t, UTC), Variable(var), value, tuple(kinds.split(",")))
             for sid, t, var, value, kinds in rows
+        ]
+
+    def propose(self, station_id: str, time: datetime, variable: Variable, original: float, proposed: float) -> bool:
+        """A pending correction; False when one is already pending for the same value."""
+        with self._lock, self._conn as c:
+            cursor = c.execute(
+                "INSERT OR IGNORE INTO correction (station_id, time, variable, original, proposed) "
+                "VALUES (?, ?, ?, ?, ?)",
+                (station_id, _epoch(time), variable.value, original, proposed),
+            )
+            return cursor.rowcount == 1
+
+    def corrections(self, status: str | None = None, station_id: str | None = None) -> list[Correction]:
+        clauses, args = [], []
+        if status:
+            clauses.append("status = ?")
+            args.append(status)
+        if station_id:
+            clauses.append("station_id = ?")
+            args.append(station_id)
+        where = (" WHERE " + " AND ".join(clauses)) if clauses else ""
+        query = "SELECT id, station_id, time, variable, original, proposed, status FROM correction"
+        with self._lock:
+            rows = self._conn.execute(query + where + " ORDER BY id", args).fetchall()
+        return [
+            Correction(i, s, datetime.fromtimestamp(t, UTC), Variable(v), o, p, st) for i, s, t, v, o, p, st in rows
         ]
 
     def counts(self) -> dict[str, tuple[int, datetime | None]]:
