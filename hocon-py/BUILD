@@ -5,6 +5,7 @@ python_member(
     sources=["zig_hocon/**/*.py"],
     dist="zig-hocon",
     typecheck="sources",
+    ty_args=["--ignore", "deprecated"],  # Python 3.14 deprecates ctypes.POINTER with a string (maxi.toml)
     lint=False,
     dependencies=[":libhocon", ":typed"],
     test_dependencies=[":src", "//hocon/c/hocon.h:../sources"],  # :src for test_main's `python -m zig_hocon`

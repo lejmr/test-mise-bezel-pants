@@ -23,7 +23,7 @@ marker_filenames = ["pyproject.toml"]
 root_patterns = ["src", "/tools"]
 
 [python]
-interpreter_constraints = ["==3.13.*"]
+interpreter_constraints = ["==3.14.*"]
 enable_resolves = true
 # Like the one shared venv of `uv sync`: tests and tools see every locked package.
 run_against_entire_lockfile = true

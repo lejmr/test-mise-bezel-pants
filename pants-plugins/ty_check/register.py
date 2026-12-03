@@ -30,7 +30,7 @@ from pants.engine.internals.graph import transitive_targets
 from pants.engine.intrinsics import digest_to_snapshot, execute_process, merge_digests
 from pants.engine.process import Process
 from pants.engine.rules import collect_rules, concurrently, implicitly, rule
-from pants.engine.target import BoolField, FieldSet, Target, TransitiveTargetsRequest
+from pants.engine.target import BoolField, FieldSet, StringSequenceField, Target, TransitiveTargetsRequest
 from pants.engine.unions import UnionRule
 
 
@@ -40,10 +40,17 @@ class SkipTyField(BoolField):
     help = "If true, `pants check` does not run ty on this target."
 
 
+class TyArgsField(StringSequenceField):
+    alias = "ty_args"
+    default = ()
+    help = "Arguments of `ty check` for the member of this target (rule levels such as `--ignore deprecated`)."
+
+
 @dataclass(frozen=True)
 class TyFieldSet(FieldSet):
     required_fields = (PythonSourceField,)
     sources: PythonSourceField
+    args: TyArgsField
 
     @classmethod
     def opt_out(cls, tgt: Target) -> bool:
@@ -102,6 +109,7 @@ async def ty_check_member(member: TyMember, python_setup: PythonSetup, pex_envir
                 "--python",
                 os.path.join(up, str(pex_env.pex_root), str(venv.venv_rel_dir)),
                 *(f"--extra-search-path={os.path.join(up, root)}" for root in sources.source_roots),
+                *(arg for args in dict.fromkeys(tuple(fs.args.value or ()) for fs in member.field_sets) for arg in args),
                 ".",
             ),
             input_digest=input_digest,
@@ -132,7 +140,8 @@ def rules():
         *collect_rules(),
         UnionRule(CheckRequest, TyRequest),
         *(
-            target.register_plugin_field(SkipTyField)
+            target.register_plugin_field(field)
+            for field in (SkipTyField, TyArgsField)
             for target in (
                 PythonSourceTarget,
                 PythonSourcesGeneratorTarget,
