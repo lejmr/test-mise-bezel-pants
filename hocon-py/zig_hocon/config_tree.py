@@ -5,7 +5,7 @@ import datetime
 import json
 import threading
 from collections.abc import Callable, Sequence
-from typing import Any, TypeVar, overload
+from typing import Any, NamedTuple, TypeVar, overload
 
 from . import _capi
 from ._capi import lib
@@ -62,6 +62,16 @@ def _timedelta(ns: int) -> datetime.timedelta:
     return datetime.timedelta(seconds=seconds, microseconds=rest / 1000)
 
 
+class Period(NamedTuple):
+    """A calendar period, as ``hocon.Period`` and ``java.time.Period`` have
+    it: months and years have no fixed length, so no timedelta holds one.
+    ``relativedelta(**period._asdict())`` gives dateutil's."""
+
+    years: int
+    months: int
+    days: int
+
+
 class ConfigTree:
     """A document, or an object in one (``get_config``). A path is written as
     in the file, ``db.host`` or ``a."b.c"``; ``""`` is this tree itself.
@@ -73,6 +83,14 @@ class ConfigTree:
     def __init__(self, doc: Doc, prefix: str) -> None:
         self._doc = doc
         self._prefix = prefix
+
+    # A tree is read only, so a copy is the tree itself: copy.deepcopy(conf)
+    # in code from pyhocon works, where it failed on the library's handle.
+    def __copy__(self) -> "ConfigTree":
+        return self
+
+    def __deepcopy__(self, memo: dict[int, Any]) -> "ConfigTree":
+        return self
 
     def _full(self, path: str) -> str:
         """``path`` from the root. Whitespace around a path is no part of it,
@@ -89,9 +107,21 @@ class ConfigTree:
         full = self._full(path)
         with self._doc.lock:
             code = getter(self._doc.handle, _path_bytes(full), *[ctypes.byref(o) for o in outs])
+            found = None
+            if code == _capi.WRONG_TYPE and getter is not lib.hocon_get_string:
+                found = self._text(full)
+                if found is None:
+                    # no text there, an object or a list: the getter again, for
+                    # its error, which that call put aside
+                    code = getter(self._doc.handle, _path_bytes(full), *[ctypes.byref(o) for o in outs])
             error = self._error(code, full, what)
         if error is None:
             return True, None
+        if found is not None:
+            # What was read, as a ${…} from the environment does not show it:
+            # a note, which a traceback prints (Python 3.11+), while str(error)
+            # stays the message it was.
+            setattr(error, "__notes__", [*getattr(error, "__notes__", ()), f"found {found!r}"])
         # A path through a scalar or a list (`a.b` with `a = 5`) is the wrong
         # type to a getter, WrongType, and has nothing at it: java's hasPath
         # is false, pyhocon gives the default. A value that does not convert
@@ -99,6 +129,14 @@ class ConfigTree:
         if default is not _NO_DEFAULT and (code == _capi.MISSING or error.name == "WrongType"):
             return False, default
         raise error
+
+    def _text(self, full: str) -> str | None:
+        """The text at ``full`` as written, for an error to show what it
+        read: ``"08"`` from the environment; None for an object or a list."""
+        ptr, size = ctypes.c_void_p(), ctypes.c_size_t()
+        if lib.hocon_get_string(self._doc.handle, _path_bytes(full), ctypes.byref(ptr), ctypes.byref(size)) != _capi.OK:
+            return None
+        return ctypes.string_at(ptr, size.value).decode("utf-8", "surrogatepass") if size.value else ""
 
     def _error(self, code: int, full: str, what: str) -> ConfigException | None:
         """The exception for ``code``, which a call on ``full`` just returned;
@@ -193,10 +231,18 @@ class ConfigTree:
     def get_duration(self, path: str, default: _T) -> datetime.timedelta | _T: ...
     def get_duration(self, path: str, default: Any = _NO_DEFAULT) -> Any:
         """``30s``, ``2 minutes``; a number alone is milliseconds. A timedelta,
-        to the nearest microsecond."""
+        to the nearest microsecond, of up to 292 years: nanoseconds in an
+        int64, as C has them. Past that ConfigWrongTypeException, named
+        Overflow."""
         out = ctypes.c_int64()
         found, value = self._get(lib.hocon_get_duration_ns, path, [out], "a duration", default)
-        return _timedelta(out.value) if found else value
+        if not found:
+            return value
+        # C saturates there (c/hocon.h), which would be a wrong timedelta.
+        # ponytail: exactly 2^63-1 ns is refused with them, nobody writes it
+        if out.value == 2**63 - 1:
+            raise ConfigWrongTypeException(f"{self._full(path)} is past 292 years, the longest duration an int64 of nanoseconds holds", name="Overflow")
+        return _timedelta(out.value)
 
     @overload
     def get_bytes(self, path: str) -> int: ...
@@ -209,16 +255,15 @@ class ConfigTree:
         return out.value if found else value
 
     @overload
-    def get_period(self, path: str) -> dict[str, int]: ...
+    def get_period(self, path: str) -> Period: ...
     @overload
-    def get_period(self, path: str, default: _T) -> dict[str, int] | _T: ...
+    def get_period(self, path: str, default: _T) -> Period | _T: ...
     def get_period(self, path: str, default: Any = _NO_DEFAULT) -> Any:
-        """``3mo``, ``2w``, ``1y``; a number alone is days. A dict of
-        ``years``, ``months`` and ``days`` (weeks are days): months and years
-        have no fixed length, and the standard library has no calendar period."""
+        """``3mo``, ``2w``, ``1y``; a number alone is days. A ``Period`` of
+        ``years``, ``months`` and ``days`` (weeks are days)."""
         years, months, days = ctypes.c_int32(), ctypes.c_int32(), ctypes.c_int32()
         found, value = self._get(lib.hocon_get_period, path, [years, months, days], "a period", default)
-        return {"years": years.value, "months": months.value, "days": days.value} if found else value
+        return Period(years.value, months.value, days.value) if found else value
 
     @overload
     def get_config(self, path: str) -> "ConfigTree": ...
