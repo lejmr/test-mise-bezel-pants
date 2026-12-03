@@ -12,6 +12,7 @@ members = [
     "fastapi",
     "wxmodel",
     "wxunits",
+    "zig-hocon",
 ]
 constraints = [{ name = "sentry-sdk", specifier = "<3" }]
 
@@ -2841,3 +2842,8 @@ source = { editable = "wxmodel" }
 name = "wxunits"
 version = "0.1.0"
 source = { editable = "wxunits" }
+
+[[package]]
+name = "zig-hocon"
+version = "0.4.0"
+source = { editable = "hocon-py" }
