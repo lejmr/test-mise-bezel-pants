@@ -11,6 +11,10 @@ root = "hocon"
 [monorepo.projects."custom:wxcalc"]
 root = "wxcalc"
 
+# edges uv cannot see: Python members that load a Zig member's library
+[monorepo.projects."uv:zig-hocon"]
+depends_add = ["custom:hocon"]
+
 [settings]
 # for task_config.cascade and input_groups
 experimental = true
@@ -35,6 +39,7 @@ wxcalc = ["wxcalc/**"]
 wxmodel = ["wxmodel/**"]
 wxunits = ["wxunits/**"]
 fastapi = ["fastapi/**"]
+hocon-py = ["hocon-py/**", "@group:hocon"]
 
 [tools]
 zig = "0.17.1"

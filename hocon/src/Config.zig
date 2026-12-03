@@ -10,6 +10,7 @@ const Duration = @import("units/Duration.zig");
 const Period = @import("units/Period.zig");
 const Size = @import("units/Size.zig");
 const stringify = @import("stringify.zig");
+const number = @import("utils/number.zig");
 
 pub const Config = struct {
     object: Value,
@@ -46,6 +47,19 @@ pub const Config = struct {
         /// `.{ .map = init.environ_map }` for that, the way `std.process.run`
         /// takes its `environ_map`.
         env: Value.Env = .none,
+        /// False reads the document without resolving it: every `${…}` stays in
+        /// the tree as written, to be printed by `hocon.stringify` (pyhocon's
+        /// `resolve=False`). Only `Value` can hold that; a field of any other
+        /// type with a substitution in it is `error.Unresolved`.
+        resolve: bool = true,
+        /// Filled in with the files the document was read from, for a later
+        /// `parseFromValueIn` to point into. They live in the allocator the
+        /// parse is given, as the values do.
+        files: ?*Value.Files = null,
+        /// A key the struct has no field for is skipped. False makes it
+        /// `error.UnknownField`, a typo that would otherwise go unnoticed;
+        /// `std.json` has the same option.
+        ignore_unknown_fields: bool = true,
     };
 
     /// Like `parseFromSliceLeaky`, but any allocator will do: everything lands in
@@ -74,6 +88,14 @@ pub const Config = struct {
         return parseSource(T, allocator, allocator, "", file_content, .{}, options);
     }
 
+    /// `parseFromSliceLeaky` for text that stands for a file in `dir`: an
+    /// `include` in it is read through `io` from there, as from a file in that
+    /// directory (pyhocon's `parse_string(…, basedir=…)`). An error in the text
+    /// itself has no path, as for any slice.
+    pub fn parseFromSliceInDirLeaky(comptime T: type, allocator: Allocator, io: std.Io, dir: []const u8, source: [:0]const u8, options: ParseOptions) !T {
+        return parseSource(T, allocator, allocator, "", source, .{ .io = io, .http_timeout = options.http_timeout, .dir = dir }, options);
+    }
+
     /// Reads the file at `path` and every file it includes through `io`, and
     /// parses them as one document. Includes resolve relative to the file that
     /// has the `include`; `file("…")` ones relative to the working directory.
@@ -96,6 +118,11 @@ pub const Config = struct {
 
     /// The file at `path`, parsed. `keep` is what the diagnostics copy with.
     fn readSource(comptime T: type, allocator: Allocator, keep: Allocator, io: std.Io, path: []const u8, options: ParseOptions) !T {
+        // "" is the working directory to Windows, and no file anywhere.
+        if (path.len == 0) {
+            noPlace(options, error.FileNotFound);
+            return error.FileNotFound;
+        }
         // The text stays in the arena: the values point into it.
         const source = std.Io.Dir.cwd().readFileAllocOptions(io, path, allocator, .limited(Include.max_file_size), .of(u8), 0) catch |err| {
             noPlace(options, err);
@@ -130,28 +157,47 @@ pub const Config = struct {
             return error.StreamTooLong;
         }
 
-        var files: Value.Files = .{};
-        const obj = load(allocator, path, source, ctx, options.env, &files) catch |err| {
+        var own: Value.Files = .{};
+        // The caller's, when it wants to point into the document later.
+        const files = options.files orelse &own;
+        files.* = .{};
+        const obj = load(allocator, path, source, ctx, options, files) catch |err| {
             if (options.diagnostics) |diag| {
-                diag.* = .{ .err = err, .location = if (err == error.OutOfMemory) null else locate(keep, files, files.failed) };
+                diag.* = .{ .err = err, .location = if (err == error.OutOfMemory) null else locate(keep, files.*, files.failed) };
             }
             return err;
         };
-        // `.keep` leaves what waits for the environment in the tree on purpose.
-        if (T == Value and options.env == .keep) return obj;
+        // `.keep` leaves what waits for the environment in the tree on purpose,
+        // and without resolving every `${…}` is still there.
+        if (T == Value and (options.env == .keep or !options.resolve)) return obj;
         var failed: Failed = .{};
-        return parseFromValue(T, allocator, obj, &failed) catch |err| {
-            if (options.diagnostics) |diag| {
-                diag.* = .{ .err = err };
-                // Out of memory has no place, and no memory to copy one with.
-                if (err != error.OutOfMemory) {
-                    diag.expected = failed.expected;
-                    diag.key_path = keyPath(keep, failed.steps.items) catch "";
-                    if (failed.value) |value| diag.location = locate(keep, files, placeOf(files, value));
-                }
-            }
+        return parseFromValue(T, allocator, obj, options, &failed) catch |err| {
+            if (options.diagnostics) |diag| conversionFailed(diag, keep, files.*, err, failed);
             return err;
         };
+    }
+
+    /// `parseFromValue` on a value of a document read before with
+    /// `ParseOptions.files`: on failure `diag` says what a parse into T would,
+    /// what T wanted and where in `files` the value is written. The path in it
+    /// is from `value` down; `diag` is `allocator`'s, as the result is.
+    pub fn parseFromValueIn(comptime T: type, allocator: Allocator, files: Value.Files, value: Value, diag: *Diagnostics) ConvertError!T {
+        var failed: Failed = .{};
+        return parseFromValue(T, allocator, value, .{}, &failed) catch |err| {
+            conversionFailed(diag, allocator, files, err, failed);
+            return err;
+        };
+    }
+
+    /// Fills `diag` for a conversion that failed with `err`, its copies made
+    /// with `keep`.
+    fn conversionFailed(diag: *Diagnostics, keep: Allocator, files: Value.Files, err: anyerror, failed: Failed) void {
+        diag.* = .{ .err = err };
+        // Out of memory has no place, and no memory to copy one with.
+        if (err == error.OutOfMemory) return;
+        diag.expected = failed.expected;
+        diag.key_path = keyPath(keep, failed.steps.items) catch "";
+        if (failed.value) |value| diag.location = locate(keep, files, placeOf(files, value));
     }
 
     /// Where a conversion failed, filled in on the way up from there: each
@@ -260,9 +306,10 @@ pub const Config = struct {
         return Diagnostics.locate(file.path, file.source, at.offset).dupe(gpa) catch null;
     }
 
-    /// Source to a resolved tree. `files` gets this file and every file it
-    /// includes, and on failure the place the error is at, if it has one.
-    fn load(gpa: Allocator, path: []const u8, source: [:0]const u8, ctx: Value.Context, env: Value.Env, files: *Value.Files) Value.ResolveError!Value {
+    /// Source to a tree, resolved unless `options.resolve` says not to. `files`
+    /// gets this file and every file it includes, and on failure the place the
+    /// error is at, if it has one.
+    fn load(gpa: Allocator, path: []const u8, source: [:0]const u8, ctx: Value.Context, options: ParseOptions, files: *Value.Files) Value.ResolveError!Value {
         try files.list.append(gpa, .{ .path = path, .source = source });
         var main = ctx;
         main.files = files;
@@ -274,19 +321,19 @@ pub const Config = struct {
             return err;
         };
         var obj = try Value.fromNode(gpa, ast, main);
-        try obj.resolve(gpa, env, &files.failed);
+        if (options.resolve) try obj.resolve(gpa, options.env, &files.failed);
         return obj;
     }
 
-    pub const ConvertError = error{ TypeMismatch, MissingField, Unresolved, UnsupportedType, OutOfMemory, UnknownUnit } ||
+    pub const ConvertError = error{ TypeMismatch, MissingField, UnknownField, Unresolved, UnsupportedType, OutOfMemory, UnknownUnit } ||
         std.fmt.ParseIntError;
 
     /// Converts a Value into T. `T` is comptime, so the compiler builds one copy
     /// of this function per target type, and the `switch` below is decided at
     /// compile time: for `usize` only the `.int` branch exists at all.
     /// `failed` learns where it failed and why (see `Failed`).
-    pub fn parseFromValue(comptime T: type, allocator: Allocator, value: Value, failed: *Failed) ConvertError!T {
-        return convert(T, allocator, value, failed) catch |err| {
+    pub fn parseFromValue(comptime T: type, allocator: Allocator, value: Value, options: ParseOptions, failed: *Failed) ConvertError!T {
+        return convert(T, allocator, value, options, failed) catch |err| {
             // The first level to see the error is the one it starts at: the
             // levels above it have added their step by the time they see it.
             if (failed.steps.items.len == 0 and failed.value == null) {
@@ -297,7 +344,7 @@ pub const Config = struct {
         };
     }
 
-    fn convert(comptime T: type, allocator: Allocator, value: Value, failed: *Failed) ConvertError!T {
+    fn convert(comptime T: type, allocator: Allocator, value: Value, options: ParseOptions, failed: *Failed) ConvertError!T {
         // The dynamic tree as it is, the way std.json.parseFromSlice(std.json.Value, …)
         // hands back its own — finished, so anything can print it.
         if (T == Value) return if (value.isResolved()) value else error.Unresolved;
@@ -309,6 +356,9 @@ pub const Config = struct {
             .int => {
                 if (value != .scalar) return error.TypeMismatch;
                 if (std.mem.eql(u8, value.scalar.value, "null") and !value.scalar.quoted) return error.TypeMismatch;
+                // Text is read with the JSON rules (spec L1238): std.fmt alone
+                // would also take `1_000` and `+5`.
+                if (!number.isJsonNumber(value.scalar.value)) return error.InvalidCharacter;
                 return std.fmt.parseInt(T, value.scalar.value, 10);
             },
             .bool => {
@@ -324,13 +374,20 @@ pub const Config = struct {
             .float => {
                 if (value != .scalar) return error.TypeMismatch;
                 if (std.mem.eql(u8, value.scalar.value, "null") and !value.scalar.quoted) return error.TypeMismatch;
+                // Text is read with the JSON rules (spec L1238), and the two
+                // words `stringify` writes for an infinite f64. std.fmt alone
+                // would also take `1_000`, `+5`, `0x10`, `nan` and `Infinity`.
+                const not_finite = for ([_][]const u8{ "inf", "-inf" }) |word| {
+                    if (std.mem.eql(u8, value.scalar.value, word)) break true;
+                } else false;
+                if (!not_finite and !number.isJsonNumber(value.scalar.value)) return error.InvalidCharacter;
                 return std.fmt.parseFloat(T, value.scalar.value);
             },
             .pointer => |info| {
                 // `*T` is a `T` of its own, as std.json reads one.
                 if (info.size == .one) {
                     const one = try allocator.create(info.child);
-                    one.* = try parseFromValue(info.child, allocator, value, failed);
+                    one.* = try parseFromValue(info.child, allocator, value, options, failed);
                     return one;
                 }
                 if (info.size != .slice) @compileError("hocon: unsupported target type " ++ @typeName(T));
@@ -345,7 +402,7 @@ pub const Config = struct {
                         if (info.child == u8) return error.TypeMismatch;
                         var a: std.ArrayList(info.child) = .empty;
                         for (value.array, 0..) |item, i| {
-                            const val = parseFromValue(info.child, allocator, item, failed) catch |err| {
+                            const val = parseFromValue(info.child, allocator, item, options, failed) catch |err| {
                                 try failed.steps.append(allocator, .{ .index = i });
                                 return err;
                             };
@@ -357,7 +414,7 @@ pub const Config = struct {
                     // A list is asked for, so numeric keys make one.
                     .object => {
                         const items = try Value.numbered(allocator, value.object) orelse return error.TypeMismatch;
-                        return parseFromValue(T, allocator, .{ .array = items }, failed);
+                        return parseFromValue(T, allocator, .{ .array = items }, options, failed);
                     },
                     else => return error.TypeMismatch,
                 }
@@ -378,7 +435,7 @@ pub const Config = struct {
 
                     if (found) |member| {
                         // At some point field.type can be optional, but we have value, so jump to .optional
-                        @field(result, field.name) = parseFromValue(field.type, allocator, member.value, failed) catch |err| {
+                        @field(result, field.name) = parseFromValue(field.type, allocator, member.value, options, failed) catch |err| {
                             try failed.steps.append(allocator, .{ .key = field.name });
                             return err;
                         };
@@ -390,6 +447,19 @@ pub const Config = struct {
                         // The path names the field; there is no value to point at.
                         try failed.steps.append(allocator, .{ .key = field.name });
                         return error.MissingField;
+                    }
+                }
+                if (!options.ignore_unknown_fields) {
+                    for (value.object) |m| {
+                        const known = inline for (info.fields) |field| {
+                            if (std.mem.eql(u8, m.key.value, field.name)) break true;
+                        } else false;
+                        if (!known) {
+                            // Points at the value: a key has no place of its own.
+                            failed.value = m.value;
+                            try failed.steps.append(allocator, .{ .key = m.key.value });
+                            return error.UnknownField;
+                        }
                     }
                 }
                 return result;
@@ -405,7 +475,7 @@ pub const Config = struct {
             .void => if (value != .object or value.object.len != 0) return error.TypeMismatch,
             .optional => |info| {
                 if (value == .scalar and !value.scalar.quoted and std.mem.eql(u8, value.scalar.value, "null")) return null;
-                return try parseFromValue(info.child, allocator, value, failed);
+                return try parseFromValue(info.child, allocator, value, options, failed);
             },
             // A list of exactly that many, or for `[N]u8` a string of N bytes,
             // as `stringify` writes them.
@@ -421,11 +491,11 @@ pub const Config = struct {
                 }
                 if (value == .object) {
                     const items = try Value.numbered(allocator, value.object) orelse return error.TypeMismatch;
-                    return parseFromValue(T, allocator, .{ .array = items }, failed);
+                    return parseFromValue(T, allocator, .{ .array = items }, options, failed);
                 }
                 if (value != .array or value.array.len != info.len) return error.TypeMismatch;
                 for (&result, value.array, 0..) |*item, v, i| {
-                    item.* = parseFromValue(info.child, allocator, v, failed) catch |err| {
+                    item.* = parseFromValue(info.child, allocator, v, options, failed) catch |err| {
                         try failed.steps.append(allocator, .{ .index = i });
                         return err;
                     };
@@ -440,7 +510,7 @@ pub const Config = struct {
                 const member = value.object[0];
                 inline for (info.fields) |field| {
                     if (std.mem.eql(u8, member.key.value, field.name)) {
-                        return @unionInit(T, field.name, parseFromValue(field.type, allocator, member.value, failed) catch |err| {
+                        return @unionInit(T, field.name, parseFromValue(field.type, allocator, member.value, options, failed) catch |err| {
                             try failed.steps.append(allocator, .{ .key = field.name });
                             return err;
                         });
@@ -497,6 +567,17 @@ test "convert.int" {
     try expectConverts(struct { a: i64 }, "a = -3", .{ .a = -3 });
     try expectConverts(struct { a: usize }, "a = \"5\"", .{ .a = 5 });
     try expectConvertError(struct { a: usize }, "a = abc", error.InvalidCharacter);
+}
+
+// automatic-type-conversions L1238 · java ⚠️ reads `+5` and `0x1p3` · pyhocon
+// ⚠️ also `1_000` · spec ✓ — text becomes a number by the JSON rules, not by
+// whatever std.fmt also reads.
+test "convert.number from text is a JSON number" {
+    try expectConvertError(struct { a: usize }, "a = 1_000", error.InvalidCharacter);
+    try expectConvertError(struct { a: i64 }, "a = \"+5\"", error.InvalidCharacter);
+    try expectConvertError(struct { a: f64 }, "a = \"0x1p3\"", error.InvalidCharacter);
+    try expectConvertError(struct { a: f64 }, "a = nan", error.InvalidCharacter);
+    try expectConverts(struct { a: f64 }, "a = \"-1.5e3\"", .{ .a = -1500 });
 }
 
 // unquoted-strings.12-13 · java ⚠️ · pyhocon ⚠️ · spec ✓ — text that only starts
