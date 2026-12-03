@@ -21,3 +21,12 @@ def test_derive_from_temperature_and_humidity():
 def test_nothing_is_derived_without_both_inputs(values):
     d = derive(Observation("praha", T0, values))
     assert (d.dew_point_c, d.heat_index_c) == (None, None)
+
+
+def test_apparent_temperature_needs_the_wind():
+    calm = derive(Observation("praha", T0, {Variable.TEMPERATURE: 10.0, Variable.HUMIDITY: 40.0}))
+    windy = derive(
+        Observation("praha", T0, {Variable.TEMPERATURE: 10.0, Variable.HUMIDITY: 40.0, Variable.WIND_SPEED: 10.0})
+    )
+    assert calm.apparent_c is None
+    assert windy.apparent_c == pytest.approx(0.6, abs=0.1)
