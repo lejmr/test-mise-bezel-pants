@@ -44,7 +44,7 @@ wheels = [
 [[package]]
 name = "admin-api"
 version = "0.1.0"
-source = { editable = "admin-api" }
+source = { editable = "services/admin-api" }
 dependencies = [
     { name = "fastapi" },
     { name = "uvicorn" },
@@ -590,7 +590,7 @@ wheels = [
 [[package]]
 name = "data-api"
 version = "0.1.0"
-source = { editable = "data-api" }
+source = { editable = "services/data-api" }
 dependencies = [
     { name = "fastapi" },
     { name = "uvicorn" },
@@ -652,9 +652,9 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [
-    { name = "admin-api", editable = "admin-api" },
-    { name = "data-api", editable = "data-api" },
-    { name = "ingest-api", editable = "ingest-api" },
+    { name = "admin-api", editable = "services/admin-api" },
+    { name = "data-api", editable = "services/data-api" },
+    { name = "ingest-api", editable = "services/ingest-api" },
     { name = "simulator", editable = "simulator" },
     { name = "wxconfig", editable = "wxconfig" },
     { name = "wxstore", editable = "wxstore" },
@@ -1210,7 +1210,7 @@ wheels = [
 [[package]]
 name = "ingest-api"
 version = "0.1.0"
-source = { editable = "ingest-api" }
+source = { editable = "services/ingest-api" }
 dependencies = [
     { name = "fastapi" },
     { name = "uvicorn" },
