@@ -1,0 +1,6 @@
+[tasks]
+format.extends = "web-format"
+typecheck.extends = "web-typecheck"
+test.extends = "web-test"
+build.extends = "web-build"
+validate.extends = "web-validate"
