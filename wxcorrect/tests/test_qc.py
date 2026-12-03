@@ -32,3 +32,8 @@ def test_missing_values_are_not_flagged():
 
 def test_no_observations_no_flags():
     assert run_qc([], QC) == []
+
+
+def test_a_value_outside_the_climate_is_a_range_flag():
+    flags = run_qc(hourly([*STEADY[:3], -45.0, *STEADY[4:]]), QC)
+    assert Kind.RANGE in flags[0].kinds

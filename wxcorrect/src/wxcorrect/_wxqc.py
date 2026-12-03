@@ -7,7 +7,7 @@ from pathlib import Path
 
 _LIB_PATH = Path(__file__).parent / "_lib" / f"libwxqc{ {'darwin': '.dylib', 'linux': '.so'}[sys.platform] }"
 
-STEP, FLATLINE, SPIKE = 1, 2, 4
+STEP, FLATLINE, SPIKE, RANGE = 1, 2, 4, 8
 
 _d = ctypes.POINTER(ctypes.c_double)
 _i64 = ctypes.POINTER(ctypes.c_int64)
@@ -22,7 +22,8 @@ def _load() -> ctypes.CDLL:
     lib.wxqc_step.argtypes = [_d, _i64, ctypes.c_size_t, ctypes.c_double, _u8]
     lib.wxqc_flatline.argtypes = [_d, _i64, ctypes.c_size_t, ctypes.c_int64, _u8]
     lib.wxqc_spike.argtypes = [_d, ctypes.c_size_t, ctypes.c_size_t, ctypes.c_double, _u8]
-    for fn in (lib.wxqc_step, lib.wxqc_flatline, lib.wxqc_spike):
+    lib.wxqc_range.argtypes = [_d, ctypes.c_size_t, ctypes.c_double, ctypes.c_double, _u8]
+    for fn in (lib.wxqc_step, lib.wxqc_flatline, lib.wxqc_spike, lib.wxqc_range):
         fn.restype = ctypes.c_int
     return lib
 
@@ -58,3 +59,6 @@ class Series:
 
     def spike(self, half_window: int, sigma: float) -> None:
         self._check(_lib.wxqc_spike(self._v(), self.n, half_window, sigma, self.flags), "spike")
+
+    def range(self, low: float, high: float) -> None:
+        self._check(_lib.wxqc_range(self._v(), self.n, low, high, self.flags), "range")
