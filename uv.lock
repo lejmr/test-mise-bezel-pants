@@ -11,6 +11,7 @@ resolution-markers = [
 members = [
     "fastapi",
     "wxconfig",
+    "wxdb",
     "wxmodel",
     "wxtransform",
     "wxunits",
@@ -2845,6 +2846,21 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [{ name = "zig-hocon", editable = "hocon-py" }]
+
+[[package]]
+name = "wxdb"
+version = "0.1.0"
+source = { editable = "wxdb" }
+dependencies = [
+    { name = "wxconfig" },
+    { name = "wxmodel" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "wxconfig", editable = "wxconfig" },
+    { name = "wxmodel", editable = "wxmodel" },
+]
 
 [[package]]
 name = "wxmodel"
