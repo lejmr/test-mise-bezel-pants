@@ -63,3 +63,21 @@ def daily(observations: Iterable[Observation], tz: tzinfo = UTC) -> list[DailySt
         total = sum(values) if variable in _SUMMED else None
         out.append(DailyStats(station, day, variable, low, high, mean, total, len(values)))
     return out
+
+
+def smooth(observations: list[Observation], variable: Variable, window: int) -> list[float | None]:
+    """Trailing moving average of one variable over consecutive observations of one station, in their order.
+
+    A missing value stays missing and does not enter the average of its neighbours; the window counts readings,
+    not time, so resample first when the readings are irregular.
+    """
+    stations = {o.station_id for o in observations}
+    if len(stations) > 1:
+        raise ValueError(f"smooth: one station at a time, got {sorted(stations)}")
+    present = [(i, v) for i, o in enumerate(observations) if (v := o.get(variable)) is not None]
+    out: list[float | None] = [None] * len(observations)
+    if present:
+        averaged = _native.moving_average([v for _, v in present], window)
+        for (i, _), value in zip(present, averaged, strict=True):
+            out[i] = value
+    return out
