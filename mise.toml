@@ -26,9 +26,9 @@ depends_add = ["custom:wxcalc"]
 [monorepo.projects."uv:admin-api"]
 depends_add = ["custom:wxqc"]
 
-# web-client generates its types from the API's committed openapi.json; mise has edges between projects, not files
+# web-client generates its types from the APIs' committed openapi.json; mise has edges between projects, not files
 [monorepo.projects."node:@wx/client"]
-depends_add = ["uv:data-api"]
+depends_add = ["uv:data-api", "uv:admin-api"]
 
 # the root package.json only holds the Bun workspace; as a project it would own every root file (pyproject.toml,
 # biome.json, ...) and a change there would select nothing else
@@ -68,7 +68,7 @@ ingest-api = ["ingest-api/**", "@group:fastapi", "@group:wxconfig", "@group:wxdb
 data-api = ["data-api/**", "@group:fastapi", "@group:wxconfig", "@group:wxdb", "@group:wxmodel", "@group:wxtransform"]
 admin-api = ["admin-api/**", "@group:fastapi", "@group:wxconfig", "@group:wxdb", "@group:wxmodel", "@group:wxqc", "@group:wxtransform"]
 web-ui = ["web-ui/**"]
-web-client = ["web-client/**", "data-api/openapi.json"]
+web-client = ["web-client/**", "data-api/openapi.json", "admin-api/openapi.json"]
 
 [tools]
 zig = "0.17.1"
