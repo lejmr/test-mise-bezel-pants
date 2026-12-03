@@ -19,12 +19,28 @@ export function latestPanel(point: Point): string {
   return `<section><h2>Poslední měření ${formatTime(point.time)}</h2><dl>${rows}</dl></section>`;
 }
 
-export function stationPage(station: Station, points: Point[], latest: Point | null): string {
+const STEPS: [number, string][] = [
+  [0, "Měření"],
+  [60, "Hodinové průměry"],
+  [360, "Šestihodinové průměry"],
+];
+
+export function stepLinks(stationId: string, current: number): string {
+  const links = STEPS.map(([step, label]) =>
+    step === current
+      ? `<strong>${label}</strong>`
+      : `<a href="#/station/${encodeURIComponent(stationId)}${step ? `?step=${step}` : ""}">${label}</a>`,
+  );
+  return `<nav>${links.join(" · ")}</nav>`;
+}
+
+export function stationPage(station: Station, points: Point[], latest: Point | null, step = 0): string {
   const chart = lineChart(points.map((p) => ({ time: p.time, value: p.temp_c ?? null })));
   return [
     `<p><a href="#/">← Stanice</a></p>`,
     `<h1>${escapeHtml(station.name)}</h1>`,
     latest ? latestPanel(latest) : "<p>Zatím žádná měření.</p>",
+    stepLinks(station.id, step),
     `<section><h2>${LABELS.temp_c}</h2>${chart}</section>`,
   ].join("");
 }
