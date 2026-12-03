@@ -24,11 +24,40 @@ pub const Token = struct {
         newline,
         comma,
         assignment, // = or :
+        plus_assignment, // +=
 
         invalid,
         eof,
     };
 };
+
+/// Whether the `+` at `word[i]` is the sign of an exponent, `1e+5`: the word
+/// starts like a number, an `e` comes before the `+` and a digit after it.
+pub fn isExponentSign(word: []const u8, i: usize) bool {
+    const in_number = std.ascii.isDigit(word[0]) or word[0] == '-';
+    const after_e = i > 0 and (word[i - 1] == 'e' or word[i - 1] == 'E');
+    return in_number and after_e and i + 1 < word.len and std.ascii.isDigit(word[i + 1]);
+}
+
+/// The byte length of the whitespace character `s` starts with, or 0 if it
+/// does not start with one. HOCON whitespace is the ASCII set (tab, VT, FF, CR,
+/// the separators 0x1C-0x1F, space), every Unicode space, line and paragraph
+/// separator (Zs, Zl, Zp), and the BOM. `\n` is left out: it is a token.
+pub fn whitespaceLen(s: []const u8) usize {
+    if (s.len == 0) return 0;
+    switch (s[0]) {
+        '\t', 0x0B, 0x0C, '\r', 0x1C...0x1F, ' ' => return 1,
+        0x80...0xFF => {},
+        else => return 0,
+    }
+    const len = std.unicode.utf8ByteSequenceLength(s[0]) catch return 0;
+    if (s.len < len) return 0;
+    const cp = std.unicode.utf8Decode(s[0..len]) catch return 0;
+    return switch (cp) {
+        0x00A0, 0x1680, 0x2000...0x200A, 0x2028, 0x2029, 0x202F, 0x205F, 0x3000, 0xFEFF => len,
+        else => 0,
+    };
+}
 
 pub const Tokenizer = struct {
     input: [:0]const u8,
@@ -58,11 +87,6 @@ pub const Tokenizer = struct {
             sw_state: switch (state) {
                 // This is my initial state
                 .start => switch (c) {
-                    // Basic hocon syntax
-                    'a'...'z', 'A'...'Z', '0'...'9', '-', '.' => {
-                        state = .word;
-                        state_start = self.pos;
-                    },
                     '"' => {
                         state_start = self.pos;
                         if (self.input[self.pos + 1] == '"' and self.input[self.pos + 2] == '"') {
@@ -87,7 +111,13 @@ pub const Tokenizer = struct {
                         self.pos += 1;
                         return .{ .tag = .assignment, .loc = .{ .start = self.pos - 1, .end = self.pos } };
                     },
-                    '\n', '\r' => {
+                    // `+=` is one token; a `+` on its own is not allowed anywhere.
+                    '+' => {
+                        if (self.input[self.pos + 1] != '=') return .{ .tag = .invalid, .loc = .{ .start = self.pos, .end = self.pos } };
+                        self.pos += 2;
+                        return .{ .tag = .plus_assignment, .loc = .{ .start = self.pos - 2, .end = self.pos } };
+                    },
+                    '\n' => {
                         self.pos += 1;
                         return .{ .tag = .newline, .loc = .{ .start = self.pos - 1, .end = self.pos } };
                     },
@@ -95,9 +125,6 @@ pub const Tokenizer = struct {
                         self.pos += 1;
                         return .{ .tag = .comma, .loc = .{ .start = self.pos - 1, .end = self.pos } };
                     },
-
-                    // Noops in starting phase
-                    ' ', '\t' => {},
 
                     // Blocks and arrays can be returned directyl
                     '{' => {
@@ -142,49 +169,61 @@ pub const Tokenizer = struct {
                     // End of the file
                     0 => continue :sw_state .eof,
 
-                    // Invalid state that should happen only as part of development
-                    else => return .{ .tag = .invalid, .loc = .{
+                    // Reserved, so they cannot start anything.
+                    '`', '^', '?', '!', '@', '*', '&', '\\' => return .{ .tag = .invalid, .loc = .{
                         .start = self.pos,
                         .end = self.pos,
                     } },
+
+                    // Leading whitespace before a token, even a multi-byte one
+                    // (U+00A0 is C2 A0), is skipped whole. Any other character
+                    // starts unquoted text.
+                    else => {
+                        const len = whitespaceLen(self.input[self.pos..]);
+                        if (len == 0) {
+                            state = .word;
+                            state_start = self.pos;
+                        } else self.pos += len - 1;
+                    },
                 },
                 .word => switch (c) {
-                    '`', '^', '?', '!', '@', '*', '&', '\\', '$', '"', '{', '}', '[', ']', ',', '+', '#', '\t', '\n', '\r' => return .{
+                    '`', '^', '?', '!', '@', '*', '&', '\\', '$', '"', '{', '}', '[', ']', ',', '#', '\n' => return .{
                         .tag = .string,
                         .loc = .{ .start = state_start, .end = self.pos },
                     },
 
-                    // Special comment handling
-                    '/' => {
-                        if (self.pos + 1 < self.input.len and self.input[self.pos + 1] == '/') {
-                            self.pos += 1; // Skip the second slash
-                            return .{ .tag = .string, .loc = .{
-                                .start = state_start,
-                                .end = self.pos - 1,
-                            } };
-                        } else {
-                            // Single slash is a legal unquoted string character
-                        }
+                    // `+` is reserved too, except as the sign of an exponent,
+                    // `1e+5`: after the `e` of a number and before a digit.
+                    '+' => if (!isExponentSign(self.input[state_start..], self.pos - state_start)) return .{
+                        .tag = .string,
+                        .loc = .{ .start = state_start, .end = self.pos },
                     },
 
+                    // `//` ends the word and is left for the next call, which
+                    // starts the comment; a single slash is ordinary text.
+                    '/' => if (self.input[self.pos + 1] == '/') return .{ .tag = .string, .loc = .{
+                        .start = state_start,
+                        .end = self.pos,
+                    } },
+
                     // Proper ending
-                    '=', ':', ' ' => {
-                        state = .start;
-                        return .{ .tag = .string, .loc = .{
-                            .start = state_start,
-                            .end = self.pos,
-                        } };
-                    },
+                    '=', ':' => return .{ .tag = .string, .loc = .{
+                        .start = state_start,
+                        .end = self.pos,
+                    } },
 
                     0 => return .{ .tag = .string, .loc = .{
                         .start = state_start,
                         .end = self.pos,
                     } },
-                    else => {},
+                    else => if (whitespaceLen(self.input[self.pos..]) > 0) return .{ .tag = .string, .loc = .{
+                        .start = state_start,
+                        .end = self.pos,
+                    } },
                 },
-                // Comment handling
+                // Comment handling. Only `\n` ends one: a lone `\r` is whitespace.
                 .comment => switch (c) {
-                    '\n', '\r' => {
+                    '\n' => {
                         self.pos += 1;
                         return .{ .tag = .newline, .loc = .{
                             .start = self.pos - 1,
@@ -200,13 +239,16 @@ pub const Tokenizer = struct {
                 // Quoted string handling
                 .quoted => switch (c) {
                     '"' => {
-                        if (self.input[self.pos - 1] != '\\') {
-                            self.pos += 1;
-                            return .{ .tag = .quoted_string, .loc = .{
-                                .start = state_start,
-                                .end = self.pos,
-                            } };
-                        }
+                        self.pos += 1;
+                        return .{ .tag = .quoted_string, .loc = .{
+                            .start = state_start,
+                            .end = self.pos,
+                        } };
+                    },
+                    // The byte after a backslash is escaped, a quote or a
+                    // backslash alike; the end of the input is not.
+                    '\\' => if (self.input[self.pos + 1] != 0) {
+                        self.pos += 1;
                     },
                     0 => return .{ .tag = .invalid, .loc = .{
                         .start = state_start,
@@ -289,6 +331,14 @@ test "table runner renders a token stream" {
     try expectAll(&.{
         .ok("a=b", "string(a) assignment(=) string(b) eof"),
         .ok("a = \"b\"\nc", "string(a) assignment(=) quoted_string(\"b\") newline(\\n) string(c) eof"),
+    });
+}
+
+test "parentheses are unquoted text" {
+    try expectAll(&.{
+        .ok("file(\"a\")", "string(file() quoted_string(\"a\") string()) eof"),
+        .ok("required( \"a\" ) b", "string(required() quoted_string(\"a\") string()) string(b) eof"),
+        .ok("a = (b)", "string(a) assignment(=) string((b)) eof"),
     });
 }
 
@@ -411,6 +461,16 @@ test "escaped quote inside quoted string does not terminate it" {
     const tok = t.next();
     try testing.expectEqual(Token.Tag.quoted_string, tok.tag);
     try testing.expectEqualStrings("\"he said \\\"hi\\\"\"", t.input[tok.loc.start..tok.loc.end]);
+}
+
+// java ✓ · pyhocon ✓ · spec ✓ — a quoted string is a JSON string: `\\` is one
+// backslash, so the quote after it closes the string: `a = "C:\\"` -> {"a":"C:\\"}.
+test "an escaped backslash does not escape the closing quote" {
+    try expectAll(&.{
+        .ok("\"C:\\\\\" b", "quoted_string(\"C:\\\\\") string(b) eof"),
+        .ok("\"\\\\\\\"\"", "quoted_string(\"\\\\\\\"\") eof"),
+        .ok("\"a\\", "invalid"),
+    });
 }
 
 test "multiline string" {
@@ -560,6 +620,91 @@ test "substitution" {
 
         // Inside quotes it is literal text: 'a = "${b}"' -> {"a":"${b}"}.
         .ok("\"${b}\"", "quoted_string(\"${b}\") eof"),
+    });
+}
+
+// java ✓ · pyhocon ⚠️ · spec ✓ — every row below is {"a":1} on java, and so is
+// the same thing with NBSP, BOM, VT/FF, 0x1C-0x1F, U+2007, U+202F, U+2028 and
+// U+3000 around `=`. pyhocon knows ASCII space and tab only and rejects them all.
+//
+// A lone `\r` is whitespace, not a newline — java and spec agree, pyhocon reads
+// it as a line break:
+//   'a = 1\rb'          java {"a":"1\rb"}       pyhocon ERROR
+//   'a = 1\rb = 2'      java ERROR             pyhocon {"a":1,"b":2}
+//   '# c\rb = 2\nc = 3' java {"c":3}           pyhocon {"b":2,"c":3}
+test "whitespace is every HOCON whitespace character" {
+    try expectAll(&.{
+        .ok("a\u{a0}=\u{a0}1", "string(a) assignment(=) string(1) eof"),
+        .ok("\u{feff}a = 1", "string(a) assignment(=) string(1) eof"),
+        .ok("a\u{feff}=\u{feff}1", "string(a) assignment(=) string(1) eof"),
+        .ok("a\x0b=\x0c1", "string(a) assignment(=) string(1) eof"),
+        .ok("a\x1c=\x1f1", "string(a) assignment(=) string(1) eof"),
+        .ok("a\u{2007}=\u{202f}1", "string(a) assignment(=) string(1) eof"),
+        .ok("a\u{2028}=\u{3000}1", "string(a) assignment(=) string(1) eof"),
+        .ok("a\u{1680}=\u{205f}1", "string(a) assignment(=) string(1) eof"),
+
+        // Whitespace ends a word, so the parser can tell two words from one.
+        .ok("x\u{a0}y", "string(x) string(y) eof"),
+        // Other non-ASCII text is ordinary word content.
+        .ok("x\u{e9}y", "string(x\u{e9}y) eof"),
+
+        // `\r` alone separates words but ends no line, not even a comment's.
+        .ok("a = 1\rb", "string(a) assignment(=) string(1) string(b) eof"),
+        .ok("a\r\nb", "string(a) newline(\\n) string(b) eof"),
+        .ok("# c\rb\nc", "newline(\\n) string(c) eof"),
+    });
+}
+
+// unquoted-strings/004 · java ✓ · pyhocon ⚠️ · spec ✓ — `//` starts a comment
+// even straight after unquoted text: 'a = foo//bar' -> {"a":"foo"}. pyhocon keeps
+// it as {"a":"foo//bar"}.
+test "// right after a word starts a comment" {
+    try expectAll(&.{
+        .ok("foo//bar", "string(foo) eof"),
+        .ok("foo//bar\nb", "string(foo) newline(\\n) string(b) eof"),
+        .ok("foo/bar", "string(foo/bar) eof"),
+    });
+}
+
+// java ✓ · pyhocon ✓ · spec ✓ — `+=` is one token, with nothing between the
+// two characters. `+` alone is reserved, so `a + = b` and `a +b` are errors;
+// java says "'+' not followed by =", pyhocon expects one of `=`, `:`, `+=`.
+test "+= is one token, + alone is not" {
+    try expectAll(&.{
+        .ok("a += b", "string(a) plus_assignment(+=) string(b) eof"),
+        .ok("a+=b", "string(a) plus_assignment(+=) string(b) eof"),
+        .ok("a += [1]", "string(a) plus_assignment(+=) l_bracket([) string(1) r_bracket(]) eof"),
+        .ok("a + = b", "string(a) invalid"),
+        .ok("a +b", "string(a) invalid"),
+    });
+}
+
+// java ✓ · pyhocon ✓ · spec ✓ — `+` after the `e` of a number is the sign of
+// its exponent, as in JSON: 'a = 1e+5' -> {"a":100000}. Only there, and only
+// with a digit after it, so `1e+=2` is still the key `1e` and `+=`. java ⚠️
+// rejects that one.
+test "+ in the exponent of a number belongs to the word" {
+    try expectAll(&.{
+        .ok("1e+5", "string(1e+5) eof"),
+        .ok("-1.5E+3,", "string(-1.5E+3) comma(,) eof"),
+        .ok("1e+=2", "string(1e) plus_assignment(+=) string(2) eof"),
+        .ok("e+5", "string(e) invalid"),
+        .ok("1e+", "string(1e) invalid"),
+    });
+}
+
+// java ✓ · pyhocon ✓ · spec ✓ — any character that is neither reserved nor
+// whitespace starts unquoted text, not only a letter or a digit:
+// 'a = %x' -> {"a":"%x"}, 'a = éa' -> {"a":"éa"}, 'a = \x01a' -> {"a":"\u0001a"}.
+// The pyhocon oracle reads stdin as Latin-1; from a file it reads `éa` right.
+test "unquoted text starts with any character that is not reserved" {
+    try expectAll(&.{
+        .ok("%x", "string(%x) eof"),
+        .ok("'q ~x <b> ;x", "string('q) string(~x) string(<b>) string(;x) eof"),
+        .ok("\u{e9}a", "string(\u{e9}a) eof"),
+        .ok("\x01a", "string(\x01a) eof"),
+        .ok("^x", "invalid"),
+        .ok("\\x", "invalid"),
     });
 }
 

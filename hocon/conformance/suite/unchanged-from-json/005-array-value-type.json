@@ -1,0 +1,12 @@
+{
+  "spec": "HOCON.md#unchanged-from-json",
+  "rule": "unchanged-from-json.3",
+  "why": "array is one of the possible value types",
+  "expect": {
+    "a": [
+      1,
+      2,
+      3
+    ]
+  }
+}
