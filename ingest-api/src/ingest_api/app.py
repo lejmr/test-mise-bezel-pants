@@ -7,8 +7,8 @@ from fastapi.responses import JSONResponse
 from pydantic import AwareDatetime, BaseModel, Field, ValidationError
 
 from wxconfig import Settings, load
-from wxdb import Store
 from wxmodel import InvalidObservation, Observation, Station, Variable, check
+from wxstore import Store
 
 
 class Health(BaseModel):

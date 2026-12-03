@@ -3,7 +3,7 @@ name = "e2e"
 version = "0.1.0"
 description = "End-to-end tests of the whole flow: a station sends, QC flags, an operator corrects, a user sees it"
 requires-python = ">=3.13"
-dependencies = ["admin-api", "data-api", "ingest-api", "simulator", "wxconfig", "wxdb"]
+dependencies = ["admin-api", "data-api", "ingest-api", "simulator", "wxconfig", "wxstore"]
 
 [tool.uv]
 package = false
@@ -14,4 +14,4 @@ data-api = { workspace = true }
 ingest-api = { workspace = true }
 simulator = { workspace = true }
 wxconfig = { workspace = true }
-wxdb = { workspace = true }
+wxstore = { workspace = true }
