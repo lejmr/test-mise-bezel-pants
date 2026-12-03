@@ -62,3 +62,14 @@ def test_audit_newest_first(client, store):
         (second["id"], "rejected"),
         (first["id"], "approved"),
     ]
+
+
+def test_qc_of_every_station(client, store):
+    from wxmodel import Station
+
+    store.put_station(Station("brno", "Brno", 49.2, 16.6, 240))
+    store.put_observations(hourly([5.0, 5.2, 5.1, 5.3, 5.2, 5.1, 25.0, 5.2, 5.1, 5.3, 5.2, 5.1, 5.2]))
+    assert client.post("/qc").json() == [
+        {"station_id": "brno", "checked": 0, "flagged": 0},
+        {"station_id": "praha", "checked": 13, "flagged": 2},
+    ]
