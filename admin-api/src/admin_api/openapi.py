@@ -3,7 +3,7 @@
 import json
 from pathlib import Path
 
-from wxdb import Store
+from wxstore import Store
 
 from .app import create_app
 

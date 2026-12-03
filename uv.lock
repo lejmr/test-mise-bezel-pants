@@ -17,8 +17,8 @@ members = [
     "simulator",
     "wxconfig",
     "wxcorrect",
-    "wxdb",
     "wxmodel",
+    "wxstore",
     "wxtransform",
     "wxunits",
     "zig-hocon",
@@ -51,8 +51,8 @@ dependencies = [
     { name = "uvicorn" },
     { name = "wxconfig" },
     { name = "wxcorrect" },
-    { name = "wxdb" },
     { name = "wxmodel" },
+    { name = "wxstore" },
 ]
 
 [package.metadata]
@@ -61,8 +61,8 @@ requires-dist = [
     { name = "uvicorn", specifier = ">=0.30" },
     { name = "wxconfig", editable = "wxconfig" },
     { name = "wxcorrect", editable = "wxcorrect" },
-    { name = "wxdb", editable = "wxdb" },
     { name = "wxmodel", editable = "wxmodel" },
+    { name = "wxstore", editable = "wxstore" },
 ]
 
 [[package]]
@@ -596,8 +596,8 @@ dependencies = [
     { name = "fastapi" },
     { name = "uvicorn" },
     { name = "wxconfig" },
-    { name = "wxdb" },
     { name = "wxmodel" },
+    { name = "wxstore" },
     { name = "wxtransform" },
 ]
 
@@ -606,8 +606,8 @@ requires-dist = [
     { name = "fastapi", editable = "fastapi" },
     { name = "uvicorn", specifier = ">=0.30" },
     { name = "wxconfig", editable = "wxconfig" },
-    { name = "wxdb", editable = "wxdb" },
     { name = "wxmodel", editable = "wxmodel" },
+    { name = "wxstore", editable = "wxstore" },
     { name = "wxtransform", editable = "wxtransform" },
 ]
 
@@ -648,7 +648,7 @@ dependencies = [
     { name = "ingest-api" },
     { name = "simulator" },
     { name = "wxconfig" },
-    { name = "wxdb" },
+    { name = "wxstore" },
 ]
 
 [package.metadata]
@@ -658,7 +658,7 @@ requires-dist = [
     { name = "ingest-api", editable = "ingest-api" },
     { name = "simulator", editable = "simulator" },
     { name = "wxconfig", editable = "wxconfig" },
-    { name = "wxdb", editable = "wxdb" },
+    { name = "wxstore", editable = "wxstore" },
 ]
 
 [[package]]
@@ -1216,8 +1216,8 @@ dependencies = [
     { name = "fastapi" },
     { name = "uvicorn" },
     { name = "wxconfig" },
-    { name = "wxdb" },
     { name = "wxmodel" },
+    { name = "wxstore" },
 ]
 
 [package.metadata]
@@ -1225,8 +1225,8 @@ requires-dist = [
     { name = "fastapi", editable = "fastapi" },
     { name = "uvicorn", specifier = ">=0.30" },
     { name = "wxconfig", editable = "wxconfig" },
-    { name = "wxdb", editable = "wxdb" },
     { name = "wxmodel", editable = "wxmodel" },
+    { name = "wxstore", editable = "wxstore" },
 ]
 
 [[package]]
@@ -2973,9 +2973,14 @@ requires-dist = [
 ]
 
 [[package]]
-name = "wxdb"
+name = "wxmodel"
 version = "0.1.0"
-source = { editable = "wxdb" }
+source = { editable = "wxmodel" }
+
+[[package]]
+name = "wxstore"
+version = "0.1.0"
+source = { editable = "wxstore" }
 dependencies = [
     { name = "wxconfig" },
     { name = "wxmodel" },
@@ -2986,11 +2991,6 @@ requires-dist = [
     { name = "wxconfig", editable = "wxconfig" },
     { name = "wxmodel", editable = "wxmodel" },
 ]
-
-[[package]]
-name = "wxmodel"
-version = "0.1.0"
-source = { editable = "wxmodel" }
 
 [[package]]
 name = "wxtransform"
