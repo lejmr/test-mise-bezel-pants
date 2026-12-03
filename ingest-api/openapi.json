@@ -194,6 +194,37 @@
         "title": "StationIn",
         "type": "object"
       },
+      "StationStats": {
+        "properties": {
+          "newest": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Newest"
+          },
+          "station_id": {
+            "title": "Station Id",
+            "type": "string"
+          },
+          "values": {
+            "title": "Values",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "station_id",
+          "values",
+          "newest"
+        ],
+        "title": "StationStats",
+        "type": "object"
+      },
       "Stored": {
         "properties": {
           "observations": {
@@ -276,6 +307,29 @@
           }
         },
         "summary": "Healthz"
+      }
+    },
+    "/ingest/stats": {
+      "get": {
+        "description": "What every registered station has delivered so far.",
+        "operationId": "ingest_stats_ingest_stats_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/StationStats"
+                  },
+                  "title": "Response Ingest Stats Ingest Stats Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Ingest Stats"
       }
     },
     "/observations": {
