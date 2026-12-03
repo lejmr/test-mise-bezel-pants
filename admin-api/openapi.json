@@ -1,6 +1,50 @@
 {
   "components": {
     "schemas": {
+      "CorrectionOut": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "original": {
+            "title": "Original",
+            "type": "number"
+          },
+          "proposed": {
+            "title": "Proposed",
+            "type": "number"
+          },
+          "station_id": {
+            "title": "Station Id",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "time": {
+            "format": "date-time",
+            "title": "Time",
+            "type": "string"
+          },
+          "variable": {
+            "title": "Variable",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "station_id",
+          "time",
+          "variable",
+          "original",
+          "proposed",
+          "status"
+        ],
+        "title": "CorrectionOut",
+        "type": "object"
+      },
       "FlagOut": {
         "properties": {
           "kinds": {
@@ -54,6 +98,24 @@
         ],
         "title": "Kind",
         "type": "string"
+      },
+      "Proposed": {
+        "properties": {
+          "proposed": {
+            "title": "Proposed",
+            "type": "integer"
+          },
+          "station_id": {
+            "title": "Station Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "station_id",
+          "proposed"
+        ],
+        "title": "Proposed",
+        "type": "object"
       },
       "QcReport": {
         "properties": {
@@ -166,6 +228,112 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/corrections": {
+      "get": {
+        "operationId": "corrections_corrections_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "in": "query",
+            "name": "station_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Station Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/CorrectionOut"
+                  },
+                  "title": "Response Corrections Corrections Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Corrections"
+      }
+    },
+    "/corrections/propose/{station_id}": {
+      "post": {
+        "description": "A pending correction for every stored flag of the station that has none pending yet.",
+        "operationId": "propose_corrections_corrections_propose__station_id__post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "station_id",
+            "required": true,
+            "schema": {
+              "title": "Station Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Proposed"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Propose Corrections"
+      }
+    },
     "/flags": {
       "get": {
         "description": "Flags of the last QC run of every station (or of one), oldest first.",
