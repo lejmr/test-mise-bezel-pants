@@ -1,3 +1,4 @@
+import "@wx/ui/style.css";
 import { ApiError, dataClient } from "@wx/client";
 import { parseRoute, startOf } from "./route.ts";
 import { failure, stationList, stationPage } from "./views.ts";
