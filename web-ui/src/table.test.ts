@@ -27,3 +27,16 @@ test("a column can link", () => {
   ];
   expect(table([{ id: "praha" }], linked)).toContain('<td><a href="#/s/praha">praha</a></td>');
 });
+
+test("a column can be a button", () => {
+  const columns = [
+    {
+      header: "",
+      cell: () => "Schválit",
+      button: (r: { id: number }) => ({ action: "approve", id: String(r.id) }),
+    },
+  ];
+  expect(table([{ id: 7 }], columns)).toContain(
+    '<td><button data-action="approve" data-id="7">Schválit</button></td>',
+  );
+});
