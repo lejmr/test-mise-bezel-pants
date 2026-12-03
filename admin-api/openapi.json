@@ -167,6 +167,29 @@
         "title": "QcReport",
         "type": "object"
       },
+      "QcSummary": {
+        "properties": {
+          "checked": {
+            "title": "Checked",
+            "type": "integer"
+          },
+          "flagged": {
+            "title": "Flagged",
+            "type": "integer"
+          },
+          "station_id": {
+            "title": "Station Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "station_id",
+          "checked",
+          "flagged"
+        ],
+        "title": "QcSummary",
+        "type": "object"
+      },
       "QueueItem": {
         "properties": {
           "id": {
@@ -637,6 +660,34 @@
           }
         },
         "summary": "Flags"
+      }
+    },
+    "/qc": {
+      "post": {
+        "description": "Runs QC over every station's whole series; what each run found replaces that station's flags.",
+        "operationId": "qc_all_qc_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/QcSummary"
+                  },
+                  "title": "Response Qc All Qc Post",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Qc All"
       }
     },
     "/qc/{station_id}": {

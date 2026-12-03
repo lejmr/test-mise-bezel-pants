@@ -45,6 +45,12 @@ class AuditEntry(BaseModel):
     at: AwareDatetime
 
 
+class QcSummary(BaseModel):
+    station_id: str
+    checked: int
+    flagged: int
+
+
 class Proposed(BaseModel):
     station_id: str
     proposed: int
@@ -90,6 +96,15 @@ def create_app(store: Store | None = None, settings: Settings | None = None) -> 
             checked=len(observations),
             flags=[FlagOut(time=f.time, variable=f.variable.value, value=f.value, kinds=list(f.kinds)) for f in flags],
         )
+
+    @app.post("/qc", dependencies=[Depends(operator)])
+    def qc_all() -> list[QcSummary]:
+        """Runs QC over every station's whole series; what each run found replaces that station's flags."""
+        out = []
+        for station in app.state.store.stations():
+            report = qc(station.id)
+            out.append(QcSummary(station_id=station.id, checked=report.checked, flagged=len(report.flags)))
+        return out
 
     @app.get("/flags")
     def flags(station_id: str | None = None) -> list[StationFlag]:
