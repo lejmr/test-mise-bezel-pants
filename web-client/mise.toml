@@ -1,0 +1,6 @@
+# typed client of the APIs, generated from their openapi.json by `bun run gen` (in typecheck); no build
+[tasks]
+format.extends = "web-format"
+typecheck.extends = "web-typecheck"
+test.extends = "web-test"
+validate.depends = ["format", "typecheck", "test"]
