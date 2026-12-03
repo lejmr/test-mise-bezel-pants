@@ -33,3 +33,9 @@ depends = ["//...:validate"]
 [tasks.build]
 description = "Build every member"
 depends = ["//...:build"]
+
+# Install each workspace once per run, before any member's task. No sources: they run every time and so do not make the
+# tasks after them run. Here rather than in .mise/conf.d/, whose files are sources of every task their templates define
+[tasks.sync]
+description = "Install the workspace into the shared .venv once, before any Python task"
+run = "uv sync --locked --all-packages --all-groups --all-extras"
