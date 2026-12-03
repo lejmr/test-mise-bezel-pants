@@ -14,3 +14,5 @@ hocon-py/zig_hocon/libhocon.*
 hocon-py/LICENSE
 # written by fastapi tests that run in a subprocess under coverage
 fastapi/coverage/
+# copied in by hatch_build.py
+wxtransform/src/wxtransform/_lib/
