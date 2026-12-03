@@ -1,0 +1,20 @@
+[project]
+name = "ingest-api"
+version = "0.1.0"
+description = "HTTP API through which stations send observations"
+readme = "README.md"
+requires-python = ">=3.13"
+dependencies = ["fastapi", "uvicorn>=0.30", "wxconfig", "wxdb", "wxmodel"]
+
+[tool.uv.sources]
+fastapi = { workspace = true }
+wxconfig = { workspace = true }
+wxdb = { workspace = true }
+wxmodel = { workspace = true }
+
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/ingest_api"]
