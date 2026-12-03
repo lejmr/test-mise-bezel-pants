@@ -42,6 +42,10 @@ app.addEventListener("click", async (event) => {
     await render();
   } else if (target.action === "qc" && target.station) {
     await render(await adminApi().runQc(target.station));
+  } else if ((target.action === "approve" || target.action === "reject") && target.id) {
+    const id = Number(target.id);
+    await (target.action === "approve" ? adminApi().approve(id) : adminApi().reject(id));
+    await render();
   } else if (target.action === "propose" && target.station) {
     await adminApi().propose(target.station);
     await render();
