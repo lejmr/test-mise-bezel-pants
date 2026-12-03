@@ -76,3 +76,16 @@ def test_stats_count_values_per_station(client):
     assert stats["praha"]["values"] == 2
     assert stats["praha"]["newest"].startswith("2026-11-01T10:00:00")
     assert stats["brno"] == {"station_id": "brno", "values": 0, "newest": None}
+
+
+def test_batch_above_the_configured_limit_is_413(store, tmp_path):
+    from fastapi.testclient import TestClient
+
+    from ingest_api import create_app
+    from wxconfig import load
+
+    (tmp_path / "small.conf").write_text("ingest.max-batch = 2\n")
+    small = TestClient(create_app(store, load("small", tmp_path, env={})))
+    register(small)
+    readings = [{"time": f"2026-11-01T1{i}:00:00Z", "temp_c": 1} for i in range(3)]
+    assert small.post("/observations", json={"station_id": "praha", "readings": readings}).status_code == 413
