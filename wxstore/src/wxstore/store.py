@@ -251,6 +251,14 @@ class Store:
             rows = self._conn.execute("SELECT correction_id, action, at FROM audit ORDER BY id").fetchall()
         return [(cid, action, datetime.fromtimestamp(at, UTC)) for cid, action, at in rows]
 
+    def prune(self, before: datetime) -> int:
+        """Deletes readings and flags older than `before`, keeps corrections and their audit; returns how many
+        readings it deleted."""
+        with self._lock, self._conn as c:
+            deleted = c.execute("DELETE FROM reading WHERE time < ?", (_epoch(before),)).rowcount
+            c.execute("DELETE FROM flag WHERE time < ?", (_epoch(before),))
+        return deleted
+
     def counts(self) -> dict[str, tuple[int, datetime | None]]:
         """Per station: how many values are stored and the time of the newest one."""
         with self._lock:
