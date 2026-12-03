@@ -5,12 +5,16 @@ const Tokenizer = @import("Tokenizer.zig");
 const Key = @import("Key.zig");
 const table = @import("table.zig");
 const Case = table.Case;
-const unquote = @import("utils/unqoute.zig");
+const number = @import("utils/number.zig");
 
 pub const Node = struct {
     kind: NodeKind,
     children: []Node,
     value: []const u8 = "",
+    /// Byte offset where the node starts in the source: its first token, the
+    /// `{`, `[` or `${` of a container, the first part of a `concat`. Value
+    /// building and the resolver point their errors here.
+    pos: usize = 0,
 
     pub const NodeKind = enum {
         root,
@@ -31,13 +35,16 @@ pub const Node = struct {
         concat,
         /// A substitution: `${a.b}`. `children[0]` is the path it refers to,
         /// kept as the text it was written as — `${a."b.c"}` and `${a.b.c}`
-        /// stay distinguishable because splitting on `.` happens later, once
-        /// keys and substitutions can share one splitter.
+        /// stay distinguishable because splitting on `.` happens later, in
+        /// `Ref.fromNode`, with the `Key.split` that cuts keys.
         ///
         /// Only the *reference* is syntax; what it resolves to, and whether the
         /// parts around it then join as text, merge as objects or concatenate
         /// as lists, needs the finished document — so it stays here as a node
         /// rather than being folded into the neighbouring text.
+        ///
+        /// `value` is `[]` for `${X[]}`, a list collected from the environment
+        /// (`X_0`, `X_1`, …), and empty otherwise.
         subst,
         /// The same, written `${?a.b}`. The difference is not "may be missing":
         /// an unresolved optional substitution removes the *member it is part
@@ -45,6 +52,11 @@ pub const Node = struct {
         /// `a` at all. Its own kind rather than a flag on `subst`, so a tree
         /// dump cannot silently lose it.
         subst_optional,
+        /// `a += b`: an assignment that appends. The spec makes it `a = ${?a} [b]`,
+        /// where `a` is the field's full path — which only value building knows,
+        /// with the enclosing keys and the include it came from, so the desugaring
+        /// happens there and the tree keeps what was written.
+        append,
     };
 };
 
@@ -73,13 +85,71 @@ const PeakingTokenizer = struct {
 pub const Parser = struct {
     gpa: std.mem.Allocator,
     t: PeakingTokenizer,
+    /// Where the error `parse` returned points, as a byte offset. Null for an
+    /// error that has no place in the text: OutOfMemory.
+    err_offset: ?usize = null,
 
     /// Written out rather than inferred (`!Node`): `parseContainer` recurses, and
     /// an inferred error set cannot be resolved when it depends on itself.
-    pub const Error = error{UnexpectedToken} || std.mem.Allocator.Error || unquote.Error;
+    pub const Error = error{ UnexpectedToken, InvalidUtf8 } || number.NumberError || Key.Error;
 
+    /// A file is UTF-8 (spec L117), checked here once, so neither the tokenizer
+    /// nor anything after it meets a byte that is not; the error is at the first.
     pub fn parse(self: *Parser) Error!Node {
-        return self.parseContainer(.eof, .root);
+        try self.checkUtf8();
+        return self.parseContainer(.eof, .root, 0);
+    }
+
+    /// One path expression and nothing else, `a."b.c".d`: the text of a key or
+    /// of a `${…}`, given on its own (see `Key.parsePath`). Whitespace and
+    /// newlines around it are not part of it; anything else after it is an error
+    /// where it starts — a comment too, which the tokenizer would otherwise skip
+    /// without a word.
+    pub fn parsePath(self: *Parser) Error!Node {
+        try self.checkUtf8();
+        const input = self.t.t.input;
+        // Skipped by hand rather than as tokens: a newline token in front would
+        // stop `parseText` before it read anything.
+        const start = blankEnd(input, 0);
+        // The tokenizer skips a comment, so one in front would have its error
+        // at the newline after it rather than where it starts.
+        if (std.mem.startsWith(u8, input[start..], "#") or std.mem.startsWith(u8, input[start..], "//")) return self.fail(start);
+        self.t.t.pos = start;
+        const path = try self.parseText();
+        const end = blankEnd(input, self.t.last_end);
+        if (end < input.len) return self.fail(end);
+        return path;
+    }
+
+    /// Where the whitespace and newlines that start at `i` end.
+    fn blankEnd(input: []const u8, i: usize) usize {
+        var end = i;
+        while (end < input.len) {
+            const len = if (input[end] == '\n') 1 else Tokenizer.whitespaceLen(input[end..]);
+            if (len == 0) break;
+            end += len;
+        }
+        return end;
+    }
+
+    /// The error is at the first byte that is not UTF-8.
+    fn checkUtf8(self: *Parser) Error!void {
+        const input = self.t.t.input;
+        var i: usize = 0;
+        while (i < input.len) {
+            const len = std.unicode.utf8ByteSequenceLength(input[i]) catch break;
+            if (i + len > input.len or !std.unicode.utf8ValidateSlice(input[i..][0..len])) break;
+            i += len;
+        } else return;
+        self.err_offset = i;
+        return error.InvalidUtf8;
+    }
+
+    /// Every `UnexpectedToken` goes through here, so none can leave without
+    /// saying where.
+    fn fail(self: *Parser, offset: usize) Error {
+        self.err_offset = offset;
+        return Error.UnexpectedToken;
     }
 
     /// One member of an object: a key, a separator, and a value. Only
@@ -99,18 +169,19 @@ pub const Parser = struct {
         const key = try self.parseText();
 
         while (self.t.peek().tag == .newline) _ = self.t.next();
-        switch (self.t.peek().tag) {
-            .assignment => {
+        const kind: Node.NodeKind = switch (self.t.peek().tag) {
+            .assignment, .plus_assignment => |tag| blk: {
                 _ = self.t.next();
                 while (self.t.peek().tag == .newline) _ = self.t.next();
+                break :blk if (tag == .plus_assignment) .append else .assignment;
             },
             // `a {b = c}` .. the separator may be omitted before a block, but
             // only before a block — java rejects `a [1, 2]`.
-            .l_brace => {},
-            else => return Error.UnexpectedToken,
-        }
+            .l_brace => .assignment,
+            else => return self.fail(self.t.peek().loc.start),
+        };
 
-        return prepareMemberNode(self.gpa, key, try self.parseValue());
+        return prepareMemberNode(self.gpa, key, kind, try self.parseValue(), &self.err_offset);
     }
 
     /// One value: the parts written next to each other with no separator in
@@ -146,37 +217,52 @@ pub const Parser = struct {
                 null;
 
             const part: Node = switch (self.t.peek().tag) {
-                .string, .quoted_string, .multiline_string => try self.parseText(),
+                .string, .quoted_string, .multiline_string => blk: {
+                    const text = try self.parseText();
+                    try checkNumbers(text, &self.err_offset);
+                    break :blk text;
+                },
                 .l_brace => blk: {
                     _ = self.t.next();
                     if (concat_type != null and concat_type != .block) {
-                        return Error.UnexpectedToken;
+                        return self.fail(part_start);
                     }
                     concat_type = .block;
 
-                    break :blk try self.parseContainer(.r_brace, .block);
+                    break :blk try self.parseContainer(.r_brace, .block, part_start);
                 },
                 .l_bracket => blk: {
                     _ = self.t.next();
                     if (concat_type != null and concat_type != .array) {
-                        return Error.UnexpectedToken;
+                        return self.fail(part_start);
                     }
                     concat_type = .array;
 
-                    break :blk try self.parseContainer(.r_bracket, .array);
+                    break :blk try self.parseContainer(.r_bracket, .array, part_start);
                 },
                 .dollar_brace_optional, .dollar_brace => |tag| blk: {
                     _ = self.t.next();
 
                     // The inside is a path expression, which is text — anything
-                    // else is rejected, and then the `}` is required.
-                    const path = try self.parseValue();
-                    if (!isPathText(path)) return Error.UnexpectedToken;
-                    if (self.t.next().tag != .r_brace) return Error.UnexpectedToken;
+                    // else ends it short of the `}` that is required next.
+                    const path = try self.parseText();
+                    // `${X[]}`: a list from the environment. `[]` is one mark,
+                    // so nothing may stand between the brackets.
+                    var suffix: []const u8 = "";
+                    if (self.t.peek().tag == .l_bracket) {
+                        const open = self.t.next();
+                        const shut = self.t.next();
+                        if (shut.tag != .r_bracket or shut.loc.start != open.loc.end) return self.fail(open.loc.start);
+                        suffix = "[]";
+                    }
+                    const close = self.t.next();
+                    if (close.tag != .r_brace) return self.fail(close.loc.start);
 
                     break :blk Node{
                         .kind = if (tag == .dollar_brace_optional) .subst_optional else .subst,
                         .children = try self.gpa.dupe(Node, &.{path}),
+                        .value = suffix,
+                        .pos = part_start,
                     };
                 },
                 else => break,
@@ -186,6 +272,7 @@ pub const Parser = struct {
                 .kind = .value,
                 .value = text,
                 .children = &.{},
+                .pos = prev_end.?,
             });
             prev_end = self.t.last_end;
 
@@ -197,21 +284,22 @@ pub const Parser = struct {
                     try parts.appendSlice(self.gpa, part.children);
                 },
             }
-
-            // Early stop for arrays
-            const next = self.t.peek();
-            if (next.tag == .comma) {
-                _ = self.t.next();
-                break;
-            }
         }
 
+        return self.joinParts(&parts);
+    }
+
+    /// The parts of one value as one node: a single part as it is, more of them
+    /// as a `.concat` that starts where the first one does. No parts at all is
+    /// a value missing where one has to be.
+    fn joinParts(self: *Parser, parts: *std.ArrayList(Node)) Error!Node {
         return switch (parts.items.len) {
-            0 => Error.UnexpectedToken,
+            0 => self.fail(self.t.peek().loc.start),
             1 => parts.items[0],
-            else => Node{
-                .kind = .concat,
-                .children = try parts.toOwnedSlice(self.gpa),
+            else => blk: {
+                // Read before `toOwnedSlice` empties the list.
+                const pos = parts.items[0].pos;
+                break :blk Node{ .kind = .concat, .children = try parts.toOwnedSlice(self.gpa), .pos = pos };
             },
         };
     }
@@ -233,12 +321,14 @@ pub const Parser = struct {
                 .kind = .value,
                 .children = &.{},
                 .value = input[gap_start..start],
+                .pos = gap_start,
             });
         }
         try parts.append(self.gpa, .{
             .kind = .value,
             .children = &.{},
             .value = input[start..end],
+            .pos = start,
         });
         prev_end.* = end;
     }
@@ -300,61 +390,113 @@ pub const Parser = struct {
         }
         if (run) |r| try self.appendPart(&parts, &prev_end, r[0], r[1]);
 
-        return switch (parts.items.len) {
-            0 => Error.UnexpectedToken,
-            1 => parts.items[0],
-            else => Node{ .kind = .concat, .children = try parts.toOwnedSlice(self.gpa) },
+        return self.joinParts(&parts);
+    }
+
+    /// `include`, then one quoted string, bare or inside `file(…)`, `url(…)`,
+    /// `classpath(…)`; `required(…)` may go around any of those. The wrapper
+    /// names become the children of the node, outermost first.
+    ///
+    /// The tokenizer knows no parentheses: `required(file(` arrives as ONE
+    /// unquoted string and each run of `)` as another, so they are taken apart
+    /// here, where the position says they mean something.
+    fn parseInclude(self: *Parser) Error!Node {
+        // Lets consume "include"
+        const keyword = self.t.next();
+        while (self.t.peek().tag == .newline) _ = self.t.next();
+
+        var wrappers: std.ArrayList(Node) = .empty;
+        while (self.t.peek().tag == .string) {
+            const token = self.t.next();
+            var rest = self.t.t.input[token.loc.start..token.loc.end];
+            // One token can hold several names: `required(file(`.
+            while (std.mem.indexOfScalar(u8, rest, '(')) |open| {
+                // `rest` is the end of the token, so its start is that far back.
+                const name_pos = token.loc.end - rest.len;
+                try wrappers.append(self.gpa, .{ .kind = .value, .value = rest[0..open], .children = &.{}, .pos = name_pos });
+                rest = rest[open + 1 ..];
+            }
+            // Text left over means the name was never opened: `file(a.conf)`.
+            if (rest.len != 0) return self.fail(token.loc.end - rest.len);
+            while (self.t.peek().tag == .newline) _ = self.t.next();
+        }
+
+        // Allowed: nothing, `required`, one of file/url/classpath, or required
+        // around one of those. `required(required(…))` is java's error too.
+        const names = wrappers.items;
+        var seen: usize = 0;
+        if (seen < names.len and std.mem.eql(u8, names[seen].value, "required")) seen += 1;
+        if (seen < names.len) {
+            const is_kind = for ([_][]const u8{ "file", "url", "classpath" }) |kind| {
+                if (std.mem.eql(u8, names[seen].value, kind)) break true;
+            } else false;
+            if (is_kind) seen += 1;
+        }
+        if (seen != names.len) return self.fail(names[seen].pos);
+
+        const argument = self.t.next();
+        switch (argument.tag) {
+            .quoted_string, .multiline_string => {},
+            else => return self.fail(argument.loc.start),
+        }
+
+        // One `)` for every name, and no more. They come as strings made of
+        // nothing else, possibly several in a row: `))`.
+        var open = names.len;
+        while (open > 0) {
+            while (self.t.peek().tag == .newline) _ = self.t.next();
+            const close = self.t.next();
+            if (close.tag != .string) return self.fail(close.loc.start);
+            for (self.t.t.input[close.loc.start..close.loc.end], close.loc.start..) |c, i| {
+                if (c != ')' or open == 0) return self.fail(i);
+                open -= 1;
+            }
+        }
+
+        const after = self.t.peek();
+        switch (after.tag) {
+            .newline, .comma, .eof, .r_brace, .r_bracket => {},
+            else => return self.fail(after.loc.start),
+        }
+        return Node{
+            .kind = .include,
+            .value = self.t.t.input[argument.loc.start..argument.loc.end],
+            .children = try wrappers.toOwnedSlice(self.gpa),
+            .pos = keyword.loc.start,
         };
     }
 
-    fn parseInclude(self: *Parser) Error!Node {
-        // Lets consume "include"
-        _ = self.t.next();
-        while (true) {
-            const next = self.t.peek();
-            switch (next.tag) {
-                .newline => {
-                    _ = self.t.next();
-                },
-                .quoted_string, .multiline_string => {
-                    // Check what is after next = URI
-                    _ = self.t.next();
-                    const peeked = self.t.peek();
-                    switch (peeked.tag) {
-                        .newline, .comma, .eof, .r_brace, .r_bracket => {},
-                        else => return Error.UnexpectedToken,
-                    }
-                    // Return proper node
-                    return Node{
-                        .kind = .include,
-                        .value = self.t.t.input[next.loc.start..next.loc.end],
-                        .children = &[0]Node{},
-                    };
-                },
-                else => return Error.UnexpectedToken,
-            }
-        }
-    }
-
-    fn parseContainer(self: *Parser, ending: Tokenizer.Token.Tag, containerType: Node.NodeKind) Error!Node {
+    /// `pos` is where the container opened: its `{` or `[`, or 0 for the root.
+    fn parseContainer(self: *Parser, ending: Tokenizer.Token.Tag, containerType: Node.NodeKind, pos: usize) Error!Node {
         var objects: std.ArrayList(Node) = .empty;
         // A root that opens with `{` or `[` is the whole document: nothing may
         // come before it and nothing after it. Only root needs this — inside a
         // value `{x=1} {y=2}` concatenates happily.
         var braced_root = false;
+        // A comma separates two elements, so it needs one before it that no
+        // other comma has claimed yet: a leading or a doubled comma is an error,
+        // and of trailing ones only the first is allowed. Newlines do not count.
+        var comma_allowed = false;
         while (true) {
             const token = self.t.peek();
             if (token.tag == ending) break;
 
-            const node: ?Node = switch (token.tag) {
-                .newline, .comma => blk: {
+            const node: ?Node = if (containerType == .array and token.tag != .newline and token.tag != .comma)
+                // Every element is a value, `[1] [2]` concatenating like anywhere else.
+                try self.parseValue()
+            else switch (token.tag) {
+                .newline => blk: {
+                    _ = self.t.next();
+                    break :blk null;
+                },
+                .comma => blk: {
+                    if (!comma_allowed) return self.fail(token.loc.start);
+                    comma_allowed = false;
                     _ = self.t.next();
                     break :blk null;
                 },
                 .string, .quoted_string, .multiline_string => blk: {
-                    // Inside an array this is an element, so it is a plain value.
-                    if (containerType == .array) break :blk try self.parseValue();
-                    if (braced_root) return Error.UnexpectedToken;
+                    if (braced_root) return self.fail(token.loc.start);
 
                     // `include` is a keyword only here, and only unquoted. Seeing
                     // it commits: there is no falling back to a key of that name,
@@ -363,6 +505,11 @@ pub const Parser = struct {
                     if (token.tag == .string and std.mem.eql(u8, value, "include")) {
                         break :blk try self.parseInclude();
                     }
+                    // `include.foo : 42`: the keyword may not begin a key's path
+                    // either, so this is no key and not an include.
+                    if (token.tag == .string and std.mem.startsWith(u8, value, "include.")) {
+                        return self.fail(token.loc.start);
+                    }
 
                     break :blk try self.parseMember();
                 },
@@ -370,33 +517,26 @@ pub const Parser = struct {
                     // A brace where a member begins has no key to attach itself
                     // to .. `{ {a=1} }`. Merging two objects is a *value*, so it
                     // happens in parseValue, not here.
-                    if (containerType == .block) return Error.UnexpectedToken;
-                    if (containerType == .root) {
-                        if (objects.items.len > 0) return Error.UnexpectedToken;
-                        braced_root = true;
-                    }
+                    // Arrays took their elements above, so this is a block or root.
+                    if (containerType == .block) return self.fail(token.loc.start);
+                    if (objects.items.len > 0) return self.fail(token.loc.start);
+                    braced_root = true;
                     _ = self.t.next();
-                    const val = try self.parseContainer(.r_brace, .block);
-                    break :blk val;
+                    break :blk try self.parseContainer(.r_brace, .block, token.loc.start);
                 },
                 .l_bracket => blk: {
-                    if (containerType == .block) return Error.UnexpectedToken;
-                    if (containerType == .root) {
-                        if (objects.items.len > 0) return Error.UnexpectedToken;
-                        braced_root = true;
-                    }
+                    if (containerType == .block) return self.fail(token.loc.start);
+                    if (objects.items.len > 0) return self.fail(token.loc.start);
+                    braced_root = true;
                     _ = self.t.next();
-                    break :blk try self.parseContainer(.r_bracket, .array);
+                    break :blk try self.parseContainer(.r_bracket, .array, token.loc.start);
                 },
-                .dollar_brace, .dollar_brace_optional => blk: {
-                    if (containerType != .array) return Error.UnexpectedToken;
-                    break :blk try self.parseValue();
-                },
-                else => return Error.UnexpectedToken,
+                else => return self.fail(token.loc.start),
             };
 
-            if (node != null) {
-                try objects.append(self.gpa, node.?);
+            if (node) |n| {
+                try objects.append(self.gpa, n);
+                comma_allowed = true;
             }
         }
 
@@ -404,68 +544,66 @@ pub const Parser = struct {
         return Node{
             .kind = containerType,
             .children = try objects.toOwnedSlice(self.gpa),
+            .pos = pos,
         };
     }
 };
 
 /// Builds the member node for `key = value`, expanding a dotted key into the
 /// nesting it stands for: `a.b = 1`, `"a"."b" = 1` and `a { b = 1 }` build the
-/// same tree on purpose.
-/// Stupid part is a) is based on one node holding value="a.b" while
-///                b) concat(n("\"a\""),n("."),n("\"b\""))
-fn prepareMemberNode(gpa: std.mem.Allocator, key: Node, value: Node) Parser.Error!Node {
-    const first = [_]Node{key};
-    const parts = if (key.kind == .value) &first else key.children;
-
-    // Build hierarych of keys
-    var elements: std.ArrayList([]Node) = .empty;
-    defer elements.deinit(gpa);
-    var current: std.ArrayList(Node) = .empty;
-    defer current.deinit(gpa);
-
-    for (parts) |part| {
-        const unquoted = try unquote.unquote(gpa, part.value);
-        if (unquoted.quoted) {
-            try current.append(gpa, part);
-            continue;
-        }
-
-        var it = std.mem.splitScalar(u8, part.value, '.');
-        const head = it.first();
-        if (head.len > 0) try current.append(gpa, .{ .kind = .value, .value = head, .children = &.{} });
-        while (it.next()) |seq| {
-            try elements.append(gpa, try current.toOwnedSlice(gpa));
-            if (seq.len > 0) try current.append(gpa, .{ .kind = .value, .value = seq, .children = &.{} });
-        }
-    }
-    try elements.append(gpa, try current.toOwnedSlice(gpa));
+/// same tree on purpose. `kind` is the innermost member's, `.append` for `+=`:
+/// `a.b += 1` appends to `b`, not to `a`.
+///
+/// The cutting is `Key.split`, the one `${…}` uses too, and so is the place an
+/// error gets in `err_offset`.
+fn prepareMemberNode(gpa: std.mem.Allocator, key: Node, kind: Node.NodeKind, value: Node, err_offset: *?usize) Parser.Error!Node {
+    const elements = try Key.split(gpa, key, err_offset);
 
     var return_node: ?Node = null;
-    for (0..elements.items.len) |i| {
-        const nodes = elements.items[elements.items.len - i - 1];
-        if (nodes.len == 0) return Parser.Error.UnexpectedToken;
-
-        const element: Node = if (nodes.len == 1) nodes[0] else .{ .kind = .concat, .children = nodes };
+    for (0..elements.len) |i| {
+        const element = elements[elements.len - i - 1];
         const inner: Node = if (return_node) |nn|
-            .{ .kind = .block, .children = try gpa.dupe(Node, &.{nn}) }
+            .{ .kind = .block, .children = try gpa.dupe(Node, &.{nn}), .pos = nn.pos }
         else
             value;
-        return_node = .{ .kind = .assignment, .children = try gpa.dupe(Node, &.{ element, inner }) };
+        // Read before `return_node` is written: only the innermost member appends.
+        const member_kind: Node.NodeKind = if (return_node == null) kind else .assignment;
+        return_node = .{ .kind = member_kind, .children = try gpa.dupe(Node, &.{ element, inner }), .pos = element.pos };
     }
-    return return_node orelse Parser.Error.UnexpectedToken;
+    // `elements` always holds at least the last element, so the loop ran.
+    return return_node.?;
 }
 
-/// Whether `node` is the text a path expression is made of. The inside of
-/// `${…}` is a path, so a block, an array or a nested substitution in there is
-/// an error — java rejects all three with `BadPath`.
-fn isPathText(node: Node) bool {
-    return switch (node.kind) {
-        .value => true,
-        .concat => for (node.children) |child| {
-            if (!isPathText(child)) break false;
-        } else true,
-        else => false,
-    };
+/// Applies `number.checkNumber` to every unquoted word of a text value. Only
+/// values: in a key or a `${…}` path a dot separates elements, so `1.2.3 = x`
+/// and `${-.33}` are paths where `a = 1.2.3` is not a number.
+///
+/// A run of unquoted words is one part, but its words are exactly the tokens it
+/// was made of, separated by whitespace — so this sees what the tokenizer saw.
+/// On failure `err_offset` is where the offending word starts.
+pub fn checkNumbers(text: Node, err_offset: *?usize) number.NumberError!void {
+    const one = [_]Node{text};
+    const parts = if (text.kind == .concat) text.children else &one;
+    for (parts) |part| {
+        if (std.mem.startsWith(u8, part.value, "\"")) continue;
+        var i: usize = 0;
+        var word_start = true;
+        while (i < part.value.len) {
+            const ws = Tokenizer.whitespaceLen(part.value[i..]);
+            if (ws > 0) {
+                i += ws;
+                word_start = true;
+                continue;
+            }
+            if (word_start) number.checkNumber(part.value[i..]) catch |err| {
+                // `part.value` is a slice of the input starting at `part.pos`.
+                err_offset.* = part.pos + i;
+                return err;
+            };
+            word_start = false;
+            i += 1;
+        }
+    }
 }
 
 /// Renders `node` as a one-line s-expression, e.g. `root(assign(value(a), value(b)))`.
@@ -475,7 +613,7 @@ fn dumpNode(node: Node, w: *std.Io.Writer) std.Io.Writer.Error!void {
     switch (node.kind) {
         // Containers all render the same way: kind(child, child, …). An
         // assignment is one too — children[0] is the key, children[1] the value.
-        .root, .block, .array, .assignment, .concat, .subst, .subst_optional => {
+        .root, .block, .array, .assignment, .append, .concat, .subst, .subst_optional => {
             try w.writeAll(switch (node.kind) {
                 .root => "root(",
                 .block => "block(",
@@ -483,6 +621,7 @@ fn dumpNode(node: Node, w: *std.Io.Writer) std.Io.Writer.Error!void {
                 .concat => "concat(",
                 .subst => "subst(",
                 .subst_optional => "subst?(",
+                .append => "append(",
                 else => "assign(",
             });
             for (node.children, 0..) |child, i| {
@@ -490,9 +629,18 @@ fn dumpNode(node: Node, w: *std.Io.Writer) std.Io.Writer.Error!void {
                 try dumpNode(child, w);
             }
             try w.writeByte(')');
+            // The `[]` of `${X[]}`, after the path as it is written.
+            if (node.kind == .subst or node.kind == .subst_optional) try w.writeAll(node.value);
         },
         .value => try w.print("value({s})", .{node.value}),
-        .include => try w.print("include({s})", .{node.value}),
+        // The wrappers read back as written: include(required(file("a.conf"))).
+        .include => {
+            try w.writeAll("include(");
+            for (node.children) |wrapper| try w.print("{s}(", .{wrapper.value});
+            try w.writeAll(node.value);
+            for (node.children) |_| try w.writeByte(')');
+            try w.writeByte(')');
+        },
     }
 }
 
@@ -633,12 +781,32 @@ test "the = before a block may be omitted" {
     });
 }
 
+// java ✓ · pyhocon ⚠️ · spec ✓ — `+=` is a separator like `=`: newlines may
+// follow it, and under a dotted key it is the last element that appends. The
+// value is whatever a value is, a list or an object included. Two in a row, or
+// `+` apart from `=`, are errors on java; pyhocon parses the rows but then gets
+// `a += b` with nothing before it wrong ({"a":" b"}).
+test "member.+= appends" {
+    try expectAll(&.{
+        .ok("a += b", "root(append(value(a), value(b)))"),
+        .ok("a +=\nb", "root(append(value(a), value(b)))"),
+        .ok("a.b += 1", "root(assign(value(a), block(append(value(b), value(1)))))"),
+        .ok("a { b += 1 }", "root(assign(value(a), block(append(value(b), value(1)))))"),
+        .ok("a += [1]", "root(append(value(a), array(value(1))))"),
+        .ok("a += {x = 1}", "root(append(value(a), block(assign(value(x), value(1)))))"),
+        .bad("a += b += c"),
+        .bad("a + = b"),
+        .bad("a = b + c"),
+    });
+}
+
 // java ✓ · pyhocon ✓ · spec ✓ — all eleven inputs agree on both oracles.
 //
 // An array node holds its elements directly, with no `assign` in between — that
 // is the whole difference from a block: `parseContainer` collects members, an
-// array collects values. Separators are the same (`,` and newline, runs collapse,
-// a trailing one is allowed), and an element may itself be an array or a block.
+// array collects values. Separators are the same (`,` and newline, newlines
+// collapse, one trailing comma is allowed — see "commas"), and an element may
+// itself be an array or a block.
 test "arrays" {
     try expectAll(&.{
         .ok("a = []", "root(assign(value(a), array()))"),
@@ -665,7 +833,125 @@ test "arrays" {
 test "arrays.a root array is a valid tree" {
     try expectAll(&.{
         .ok("[1, 2]", "root(array(value(1), value(2)))"),
+        // omit-root-braces/008-010: also empty, and after comments or blank lines.
+        .ok("[]", "root(array())"),
+        .ok("# c\n[1, 2]", "root(array(value(1), value(2)))"),
+        .ok("\n[1, 2]", "root(array(value(1), value(2)))"),
     });
+}
+
+// arrays-without-commas-or-newlines/004 · java ✓ · pyhocon ✓ · spec ✓ — an array
+// element is a value like any other, so on one line it concatenates:
+//   'a = [[1, 2] [3, 4]]' -> {"a":[[1,2,3,4]]}
+//   'a = [{x:1} {y:2}]'   -> {"a":[{"x":1,"y":2}]}
+//   'a = [[1]\n[2]]'      -> {"a":[[1],[2]]}     a newline still separates
+test "arrays.elements concatenate on one line" {
+    try expectAll(&.{
+        .ok("a = [[1, 2] [3, 4]]", "root(assign(value(a), array(concat(array(value(1), value(2)), value( ), array(value(3), value(4))))))"),
+        .ok("a = [{x:1} {y:2}]", "root(assign(value(a), array(concat(block(assign(value(x), value(1))), value( ), block(assign(value(y), value(2)))))))"),
+        .ok("a = [[1]\n[2]]", "root(assign(value(a), array(array(value(1)), array(value(2)))))"),
+        .ok("a = [${b} ${c}]", "root(assign(value(a), array(concat(subst(value(b)), value( ), subst(value(c))))))"),
+    });
+}
+
+// commas/003-014 · java ✓ · pyhocon ⚠️ · spec ✓ — a comma separates two
+// elements, and one trailing comma is allowed; nothing else. The same rule in
+// arrays, objects and the implicit root. pyhocon accepts every `.bad` row below,
+// dropping the extra commas.
+//   'a = [1\n,2]' -> {"a":[1,2]}    newlines around a comma do not count
+//   'a = [1,\n,2]' -> ERROR         so they do not separate two commas either
+//   'include "x", a = b'  -> {"a":"b"}  an include is a member, commas and all
+//   'include "x",, a = b' -> ERROR      (java; pyhocon {"a":"b"})
+test "commas.separate, and only once" {
+    try expectAll(&.{
+        .bad("a = [1,2,3,,]"),
+        .bad("a = [,1,2,3]"),
+        .bad("a = [1,,2,3]"),
+        .bad("a = [,]"),
+        .bad("a = [1,\n,2]"),
+        .bad("a { b = 1,, c = 2 }"),
+        .bad("a { b = 1,, }"),
+        .bad("a { , b = 1 }"),
+        .bad(",a = 1"),
+        .bad("a = 1,\n,b = 2"),
+        // An include is a member like any other, commas and all.
+        .bad("include \"a.conf\",, a = b"),
+
+        .ok("a = [1, 2,]", "root(assign(value(a), array(value(1), value(2))))"),
+        .ok("a = [1\n,2]", "root(assign(value(a), array(value(1), value(2))))"),
+        .ok("a = [1,\n2]", "root(assign(value(a), array(value(1), value(2))))"),
+        .ok("a { b = 1, }", "root(assign(value(a), block(assign(value(b), value(1)))))"),
+        .ok("a = 1,\nb = 2", "root(assign(value(a), value(1)), assign(value(b), value(2)))"),
+        .ok("include \"a.conf\", a = b", "root(include(\"a.conf\"), assign(value(a), value(b)))"),
+        .ok("a { include \"a.conf\", }", "root(assign(value(a), block(include(\"a.conf\"))))"),
+    });
+}
+
+// unchanged-from-json/009-014, unquoted-strings/012, 022 · java ⚠️ · pyhocon ⚠️ ·
+// spec ✓ — a value word that starts with a digit or `-` starts with a number:
+// the run of `0-9 + - . e E` after it must be a JSON number, with no fallback to
+// text. Both oracles fall back, so every `.bad` row is a value for them:
+//   'a = 01'  -> java/pyhocon {"a":1}        'a = -foo' -> both {"a":"-foo"}
+//   'a = 1.'  -> java {"a":1}, pyhocon "1."  'a = 1e'   -> both {"a":"1e"}
+//   'a = -.33' -> both {"a":-0.33}           'a = -0033' -> both {"a":-33}
+// The spec is followed (decided 2026-10-11).
+//
+// Text after a valid number concatenates with it — '10.0bar', '5EB' and
+// '5exabyte' are strings on all three, and size-in-bytes-format/003-004 need
+// them to stay so. A key or a `${…}` path is exempt: there a dot separates path
+// elements, '1.2.3 = 1' -> {"1":{"2":{"3":1}}} and '-.33 = 1' -> {"-":{"33":1}}
+// on both oracles.
+test "numbers.are JSON numbers or an error" {
+    try expectAll(&.{
+        .bad("a = 01"),
+        .bad("a = -01"),
+        .bad("a = -0033"),
+        .bad("a = -.33"),
+        .bad("a = 1."),
+        .bad("a = 1.e5"),
+        .bad("a = -1.e3"),
+        .bad("a = 1e"),
+        .bad("a = 5E"),
+        .bad("a = -foo"),
+        .bad("a = -"),
+        // Every word of a value, not only the first.
+        .bad("a = foo 1e"),
+        .bad("a = [1, 01]"),
+
+        .ok("a = 0", "root(assign(value(a), value(0)))"),
+        .ok("a = -0.5e-3", "root(assign(value(a), value(-0.5e-3)))"),
+        .ok("a = 10.0bar", "root(assign(value(a), value(10.0bar)))"),
+        .ok("a = 5EB", "root(assign(value(a), value(5EB)))"),
+        .ok("a = 5exabyte", "root(assign(value(a), value(5exabyte)))"),
+        .ok("a = .5", "root(assign(value(a), value(.5)))"),
+        .ok("a = \"01\"", "root(assign(value(a), value(\"01\")))"),
+        .ok("a = foo-1", "root(assign(value(a), value(foo-1)))"),
+
+        .ok("1.2.3 = 1", "root(assign(value(1), block(assign(value(2), block(assign(value(3), value(1)))))))"),
+        .ok("-.33 = 1", "root(assign(value(-), block(assign(value(33), value(1)))))"),
+        .ok("01 = 1", "root(assign(value(01), value(1)))"),
+        .ok("a = ${-.33}", "root(assign(value(a), subst(value(-.33))))"),
+    });
+}
+
+// The suite names three of the errors; each is the one its row asks for.
+test "numbers.name what is wrong" {
+    const cases = [_]struct { [:0]const u8, anyerror }{
+        .{ "a = 01", error.LeadingZeroIsNotAJsonNumber },
+        .{ "a = -foo", error.HyphenIsNotAJsonNumber },
+        .{ "a = -", error.HyphenIsNotAJsonNumber },
+        .{ "a = -.33", error.BadNumber },
+        .{ "a = 1.", error.BadNumber },
+        .{ "a = -1.e3", error.BadNumber },
+        .{ "a = -0033", error.BadNumber },
+    };
+    for (cases) |c| {
+        var arena = std.heap.ArenaAllocator.init(testing.allocator);
+        defer arena.deinit();
+        var p = Parser{ .gpa = arena.allocator(), .t = .{ .t = Tokenizer.Tokenizer.init(c[0]) } };
+        errdefer std.debug.print("failed on input: \"{s}\"\n", .{c[0]});
+        try testing.expectError(c[1], p.parse());
+    }
 }
 
 // java ✓ · pyhocon ⚠️ · spec ✓ — every input below was run through both oracles.
@@ -703,9 +989,8 @@ test "arrays.a root array is a valid tree" {
 // The quotes are kept in the node, same as everywhere else in the tree — a part
 // is exactly the text of its token, and include targets are no exception.
 //
-// Only the plain quoted form here. `file()`, `url()`, `classpath()` and
-// `required()` are variants of the same shape and are deliberately left out for
-// now; the tokenizer has no rule for `(` yet.
+// Only the plain quoted form here; `file()`, `url()`, `classpath()` and
+// `required()` have their own test below.
 test "include.happy path" {
     try expectAll(&.{
         .ok("include \"a.conf\"", "root(include(\"a.conf\"))"),
@@ -763,6 +1048,84 @@ test "include.bad argument" {
         // Case-sensitive.
         .bad("Include \"a.conf\""),
         .bad("INCLUDE \"a.conf\""),
+    });
+}
+
+// include-syntax/008-010, 013, 014, 016 · java ✓ · pyhocon ⚠️ · spec ✓ — the
+// argument is one quoted string, bare or wrapped in `file(…)`, `url(…)`,
+// `classpath(…)`, and `required(…)` goes around any of those. Whitespace may
+// stand inside the parentheses, newlines too (java takes them, the spec says
+// whitespace). The wrappers are kept in the node in the order written, so the
+// dump reads back like the source.
+//
+//   'include file(a.conf)'                 java ERROR   pyhocon ERROR
+//   'include file("a.conf"'                java ERROR   pyhocon ERROR
+//   'include file("a.conf"))'              java ERROR   pyhocon ERROR
+//   'include required(required("a.conf"))' java ERROR   pyhocon ERROR
+//   'include file(file("a.conf"))'         java ERROR   pyhocon ERROR
+//   'include file ("a.conf")'              java ERROR   pyhocon {"x":1}
+//   'include file(\n"a.conf")'             java ok      pyhocon ERROR
+//
+// Divergences from java: none. pyhocon accepts a space before the `(` and
+// refuses a newline inside it; java is followed on both.
+test "include.wrappers" {
+    try expectAll(&.{
+        .ok("include file(\"a.conf\")", "root(include(file(\"a.conf\")))"),
+        .ok("include url(\"a.conf\")", "root(include(url(\"a.conf\")))"),
+        .ok("include classpath(\"a.conf\")", "root(include(classpath(\"a.conf\")))"),
+        .ok("include required(\"a.conf\")", "root(include(required(\"a.conf\")))"),
+        .ok("include required(file(\"a.conf\"))", "root(include(required(file(\"a.conf\"))))"),
+        .ok("include required(url(\"a.conf\"))", "root(include(required(url(\"a.conf\"))))"),
+
+        // Whitespace outside the quotes, and a newline after the keyword.
+        .ok("include required( \"a.conf\" )", "root(include(required(\"a.conf\")))"),
+        .ok("include required( file( \"a.conf\" ) )", "root(include(required(file(\"a.conf\"))))"),
+        .ok("include\n\nfile(\"a.conf\")", "root(include(file(\"a.conf\")))"),
+        .ok("include file(\n\"a.conf\"\n)", "root(include(file(\"a.conf\")))"),
+
+        // Where an include may stand, and what may follow it.
+        .ok("include file(\"a.conf\"), b = c", "root(include(file(\"a.conf\")), assign(value(b), value(c)))"),
+        .ok("include file(\"a.conf\")\nb = c", "root(include(file(\"a.conf\")), assign(value(b), value(c)))"),
+        .ok("a { include required(\"a.conf\") }", "root(assign(value(a), block(include(required(\"a.conf\")))))"),
+        .ok("a = [{ include file(\"a.conf\") }]", "root(assign(value(a), array(block(include(file(\"a.conf\"))))))"),
+        .ok("include file(\"a.conf\") # c", "root(include(file(\"a.conf\")))"),
+
+        // Not an include argument: an unquoted name, a missing or extra paren,
+        // two arguments, a wrapper twice, a name that is no wrapper, a space
+        // between the name and its paren.
+        .bad("include file(a.conf)"),
+        .bad("include file(\"a.conf\""),
+        .bad("include required(file(\"a.conf\")"),
+        .bad("include file(\"a.conf\"))"),
+        .bad("include file(\"a\" \"b\")"),
+        .bad("include file(\"a.conf\") \"b\""),
+        .bad("include required(required(\"a.conf\"))"),
+        .bad("include file(file(\"a.conf\"))"),
+        .bad("include file(required(\"a.conf\"))"),
+        .bad("include foo(\"a.conf\")"),
+        .bad("include file (\"a.conf\")"),
+        .bad("include file(${x})"),
+    });
+}
+
+// paths-as-keys/008 · java ⚠️ · pyhocon ⚠️ · spec ✓ — an unquoted key may not
+// begin with `include` as its first path element. Both oracles accept
+// `include.foo : 42` as {"include":{"foo":42}} (the conformance sidecar marks
+// java "lenient"); the spec rule is why it is rejected here. Only the first
+// element counts:
+//
+//   'include.foo : 42'  ERROR       'a.include.foo : 42'  ok
+//   'includes.foo : 42' ok          '"include".foo : 42'  ok, quoted (pyhocon cannot parse the mixed spelling)
+test "include.may not begin a key path" {
+    try expectAll(&.{
+        .bad("include.foo : 42"),
+        .bad("include.foo.bar = 1"),
+        .bad("a { include.foo = 1 }"),
+        .ok("includes.foo = 42", "root(assign(value(includes), block(assign(value(foo), value(42)))))"),
+        .ok("a.include.foo = 42", "root(assign(value(a), block(assign(value(include), block(assign(value(foo), value(42)))))))"),
+        .ok("\"include\".foo = 42", "root(assign(value(\"include\"), block(assign(value(foo), value(42)))))"),
+        // As a value it is only text.
+        .ok("a = include.foo", "root(assign(value(a), value(include.foo)))"),
     });
 }
 
@@ -1060,8 +1423,8 @@ test "key.a dotted key is a path" {
 // left rather than the joined text: a dot inside an unquoted part ends an
 // element, a dot inside a quoted part is a character, and the boundary between
 // two parts means nothing — so `a"b".c` has two elements, the first made of
-// two parts. That is the same rule `${…}` already follows in Value.zig, and it
-// is why the quotes stay on the leaves here: the tree still has to tell
+// two parts. `${…}` goes through the same `Key.split`, and the rule is
+// why the quotes stay on the leaves here: the tree still has to tell
 // `"a.b"` from `a.b` one level down.
 //
 // An element made of one part is a `value`, of several a `concat`, exactly as
@@ -1131,11 +1494,10 @@ test "key.a multi-part key is a path too" {
 // reach one, `${a\nb}` stops at the newline, and `${${a}}` stops at a token that
 // is not text.
 //
-// The path is NOT split on `.` yet: `${a.b}` keeps the whole text. Nothing is
+// The path is NOT split on `.` here: `${a.b}` keeps the whole text. Nothing is
 // lost by waiting — `${a."b.c"}` and `${a.b.c}` already dump differently — and
-// splitting wants doing once, for keys and substitutions together, which is why
-// `${.a}` and `${a..b}` are still accepted here where java says BadPath. See
-// tools/oracle/README.md.
+// `Ref.fromNode` cuts it with the `Key.split` keys use, which is why `${.a}`
+// and `${a..b}` pass this table and fail there, as java's BadPath.
 test "substitution" {
     try expectAll(&.{
         .ok("a = ${b}", "root(assign(value(a), subst(value(b))))"),
@@ -1175,6 +1537,39 @@ test "substitution" {
         // `?` is a reserved character anywhere but directly after `${`.
         .bad("a = ${ ?a}"),
         .bad("a = ${a?}"),
+    });
+}
+
+// list-values-from-environment-variables · java ✓ · pyhocon ⚠️ · spec ✓ — `[]`
+// after the path asks for a list from the environment (Value.zig resolves it).
+// Read off java 1.4.9, which prints it back unresolved:
+//
+//   'a = ${L[]}'    -> {"a":${L[]}}      'a = ${L []}'  -> {"a":${L[]}}
+//   'a = ${a.b[]}'  -> {"a":${a.b[]}}    'a = ${L[ ]}'  -> BadPath
+//   'a = ${L[][]}'  -> BadPath           'a = ${L[]x}'  -> BadPath
+//
+// The spec writes `[]` straight after the name and says nothing about spaces;
+// java takes one before the `[`, where any path may end in whitespace, and
+// none inside. pyhocon has no `[]` at all: `${?L[]}` is undefined to it even
+// with `L_0` set.
+test "substitution.a [] suffix" {
+    try expectAll(&.{
+        .ok("a = ${L[]}", "root(assign(value(a), subst(value(L))[]))"),
+        .ok("a = ${?L[]}", "root(assign(value(a), subst?(value(L))[]))"),
+        .ok("a = ${L []}", "root(assign(value(a), subst(value(L))[]))"),
+        .ok("a = ${ L [] }", "root(assign(value(a), subst(value(L))[]))"),
+        .ok("a = ${a.b[]}", "root(assign(value(a), subst(value(a.b))[]))"),
+        .ok("a = ${\"L\"[]}", "root(assign(value(a), subst(value(\"L\"))[]))"),
+        .ok("a = [${L[]}]", "root(assign(value(a), array(subst(value(L))[])))"),
+        .ok("a = ${L[]} [1]", "root(assign(value(a), concat(subst(value(L))[], value( ), array(value(1)))))"),
+
+        .bad("a = ${[]}"),
+        .bad("a = ${L[ ]}"),
+        .bad("a = ${L[][]}"),
+        .bad("a = ${L[]x}"),
+        .bad("a = ${L[x]}"),
+        .bad("a = ${L[}"),
+        .bad("a = ${L]}"),
     });
 }
 
