@@ -1,13 +1,47 @@
-from fastapi import FastAPI
-from pydantic import BaseModel
+from datetime import datetime
+
+from fastapi import FastAPI, HTTPException
+from pydantic import AwareDatetime, BaseModel, Field
 
 from wxconfig import Settings, load
 from wxdb import Store
+from wxmodel import Observation, Station, Variable
 
 
 class Health(BaseModel):
     status: str
     stations: int
+
+
+class StationIn(BaseModel):
+    name: str = Field(min_length=1)
+    latitude: float = Field(ge=-90, le=90)
+    longitude: float = Field(ge=-180, le=180)
+    elevation_m: float
+
+
+class Reading(BaseModel):
+    time: AwareDatetime
+    temp_c: float | None = None
+    humidity_pct: float | None = None
+    wind_ms: float | None = None
+    precip_mm: float | None = None
+
+
+class Batch(BaseModel):
+    station_id: str
+    readings: list[Reading] = Field(min_length=1)
+
+
+class Stored(BaseModel):
+    observations: int
+    values: int
+
+
+def _observation(station_id: str, reading: Reading) -> Observation:
+    fields = reading.model_dump(exclude={"time"}, exclude_unset=True)
+    time: datetime = reading.time
+    return Observation(station_id, time, {Variable(k): v for k, v in fields.items()})
 
 
 def create_app(store: Store | None = None, settings: Settings | None = None) -> FastAPI:
@@ -19,5 +53,17 @@ def create_app(store: Store | None = None, settings: Settings | None = None) -> 
     @app.get("/healthz")
     def healthz() -> Health:
         return Health(status="ok", stations=len(app.state.store.stations()))
+
+    @app.put("/stations/{station_id}", status_code=204)
+    def put_station(station_id: str, body: StationIn) -> None:
+        app.state.store.put_station(Station(station_id, **body.model_dump()))
+
+    @app.post("/observations", status_code=201)
+    def post_observations(batch: Batch) -> Stored:
+        """A batch of one station's readings. A variable left out was not measured, null means the reading failed."""
+        if batch.station_id not in {s.id for s in app.state.store.stations()}:
+            raise HTTPException(404, f"unknown station {batch.station_id}")
+        observations = [_observation(batch.station_id, r) for r in batch.readings]
+        return Stored(observations=len(observations), values=app.state.store.put_observations(observations))
 
     return app

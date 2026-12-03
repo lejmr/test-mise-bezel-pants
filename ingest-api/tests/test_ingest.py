@@ -1,0 +1,51 @@
+from datetime import UTC, datetime
+
+from wxmodel import Variable
+
+PRAHA = {"name": "Praha-Libuš", "latitude": 50.008, "longitude": 14.447, "elevation_m": 302}
+
+
+def register(client, station_id="praha"):
+    assert client.put(f"/stations/{station_id}", json=PRAHA).status_code == 204
+
+
+def test_register_station_and_update_it(client, store):
+    register(client)
+    client.put("/stations/praha", json=PRAHA | {"name": "Praha"})
+    (station,) = store.stations()
+    assert station.name == "Praha"
+
+
+def test_invalid_station_coordinates_are_rejected(client):
+    assert client.put("/stations/x", json=PRAHA | {"latitude": 91}).status_code == 422
+
+
+def test_batch_is_stored(client, store):
+    register(client)
+    body = {
+        "station_id": "praha",
+        "readings": [
+            {"time": "2026-11-01T10:00:00Z", "temp_c": 4.5, "humidity_pct": 81},
+            {"time": "2026-11-01T12:00:00+01:00", "temp_c": None},
+        ],
+    }
+    response = client.post("/observations", json=body)
+    assert response.status_code == 201
+    assert response.json() == {"observations": 2, "values": 3}
+    first, second = store.observations("praha")
+    assert first.time == datetime(2026, 11, 1, 10, tzinfo=UTC)
+    assert first.get(Variable.HUMIDITY) == 81
+    assert second.time == datetime(2026, 11, 1, 11, tzinfo=UTC)
+    assert second.get(Variable.TEMPERATURE) is None
+
+
+def test_unknown_station_is_404(client):
+    body = {"station_id": "nowhere", "readings": [{"time": "2026-11-01T10:00:00Z", "temp_c": 1}]}
+    assert client.post("/observations", json=body).status_code == 404
+
+
+def test_naive_time_and_empty_batch_are_rejected(client):
+    register(client)
+    naive = {"station_id": "praha", "readings": [{"time": "2026-11-01T10:00:00", "temp_c": 1}]}
+    assert client.post("/observations", json=naive).status_code == 422
+    assert client.post("/observations", json={"station_id": "praha", "readings": []}).status_code == 422
