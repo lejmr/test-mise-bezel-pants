@@ -8,9 +8,8 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import AwareDatetime, BaseModel
 
 from wxconfig import Settings, load
+from wxcorrect import Kind, propose, run_qc
 from wxdb import Correction, Store, StoredFlag
-
-from .corrections import Kind, propose, run_qc
 
 
 class FlagOut(BaseModel):

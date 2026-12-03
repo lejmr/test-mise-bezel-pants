@@ -18,7 +18,7 @@ def _load() -> ctypes.CDLL:
     try:
         lib = ctypes.CDLL(str(_LIB_PATH))
     except OSError as err:
-        raise ImportError(f"libwxqc missing at {_LIB_PATH}: build wxqc, then reinstall admin-api") from err
+        raise ImportError(f"libwxqc missing at {_LIB_PATH}: build wxqc, then reinstall wxcorrect") from err
     lib.wxqc_step.argtypes = [_d, _i64, ctypes.c_size_t, ctypes.c_double, _u8]
     lib.wxqc_flatline.argtypes = [_d, _i64, ctypes.c_size_t, ctypes.c_int64, _u8]
     lib.wxqc_spike.argtypes = [_d, ctypes.c_size_t, ctypes.c_size_t, ctypes.c_double, _u8]
