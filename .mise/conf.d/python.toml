@@ -6,7 +6,7 @@
 [tasks.sync]
 description = "Install the workspace into the shared .venv once, before any Python task"
 # the build hooks of these members copy a Zig library built here
-depends = ["//hocon:build", "//wxcalc:build"]
+depends = ["//hocon:build", "//wxcalc:build", "//wxqc:build"]
 run = "uv sync --locked --all-packages --all-groups --all-extras"
 
 [task_templates.python-format]

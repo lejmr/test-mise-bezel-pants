@@ -23,6 +23,9 @@ depends_add = ["custom:hocon"]
 [monorepo.projects."uv:wxtransform"]
 depends_add = ["custom:wxcalc"]
 
+[monorepo.projects."uv:admin-api"]
+depends_add = ["custom:wxqc"]
+
 [settings]
 # for task_config.cascade and input_groups
 experimental = true
@@ -54,6 +57,7 @@ wxtransform = ["wxtransform/**", "@group:wxcalc", "@group:wxmodel", "@group:wxun
 wxdb = ["wxdb/**", "@group:wxmodel", "@group:wxconfig"]
 ingest-api = ["ingest-api/**", "@group:fastapi", "@group:wxconfig", "@group:wxdb", "@group:wxmodel"]
 data-api = ["data-api/**", "@group:fastapi", "@group:wxconfig", "@group:wxdb", "@group:wxmodel", "@group:wxtransform"]
+admin-api = ["admin-api/**", "@group:fastapi", "@group:wxconfig", "@group:wxdb", "@group:wxmodel", "@group:wxqc", "@group:wxtransform"]
 
 [tools]
 zig = "0.17.1"
