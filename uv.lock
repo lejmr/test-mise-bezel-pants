@@ -9,6 +9,7 @@ resolution-markers = [
 
 [manifest]
 members = [
+    "data-api",
     "fastapi",
     "ingest-api",
     "wxconfig",
@@ -558,6 +559,29 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/b0/96/0eb0f5fb2a60419a89e60ae96ce413923932b6fcd51ef4a6aeef5ca63419/cross_web-0.9.0.tar.gz", hash = "sha256:c6be38ebcf62454e7dd53012b47950c853175b8388d29e0e88c941669b4d57a5", size = 338496, upload-time = "2026-11-11T19:01:06.161Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/f5/40/c159f7fd49e5cd41bc68fc101ad4b16e89e1bffa140854d44ea108cc02d7/cross_web-0.9.0-py3-none-any.whl", hash = "sha256:8138718f3eefd191e44c84d635ec69e5d119cb35bc8a84ec622a4f6506ff0fe2", size = 27262, upload-time = "2026-11-11T19:01:05.148Z" },
+]
+
+[[package]]
+name = "data-api"
+version = "0.1.0"
+source = { editable = "data-api" }
+dependencies = [
+    { name = "fastapi" },
+    { name = "uvicorn" },
+    { name = "wxconfig" },
+    { name = "wxdb" },
+    { name = "wxmodel" },
+    { name = "wxtransform" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "fastapi", editable = "fastapi" },
+    { name = "uvicorn", specifier = ">=0.30" },
+    { name = "wxconfig", editable = "wxconfig" },
+    { name = "wxdb", editable = "wxdb" },
+    { name = "wxmodel", editable = "wxmodel" },
+    { name = "wxtransform", editable = "wxtransform" },
 ]
 
 [[package]]
