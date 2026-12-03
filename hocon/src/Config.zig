@@ -42,6 +42,10 @@ pub const Config = struct {
         /// One fetch of an `http(s)` include, from connect to the last byte; longer is
         /// `error.IncludeTimeout`.
         http_timeout: std.Io.Duration = Include.default_http_timeout,
+        /// Called before each fetch of an `http(s)` include. The C library sets
+        /// the signal handlers the fetch needs here, so that a parse without one
+        /// leaves them alone.
+        before_fetch: ?*const fn () void = null,
         /// Where a substitution whose path is not in the document looks next.
         /// The library never reads the process environment on its own: pass
         /// `.{ .map = init.environ_map }` for that, the way `std.process.run`
@@ -93,7 +97,7 @@ pub const Config = struct {
     /// directory (pyhocon's `parse_string(…, basedir=…)`). An error in the text
     /// itself has no path, as for any slice.
     pub fn parseFromSliceInDirLeaky(comptime T: type, allocator: Allocator, io: std.Io, dir: []const u8, source: [:0]const u8, options: ParseOptions) !T {
-        return parseSource(T, allocator, allocator, "", source, .{ .io = io, .http_timeout = options.http_timeout, .dir = dir }, options);
+        return parseSource(T, allocator, allocator, "", source, .{ .io = io, .http_timeout = options.http_timeout, .before_fetch = options.before_fetch, .dir = dir }, options);
     }
 
     /// Reads the file at `path` and every file it includes through `io`, and
@@ -125,16 +129,17 @@ pub const Config = struct {
         }
         // The text stays in the arena: the values point into it.
         const source = std.Io.Dir.cwd().readFileAllocOptions(io, path, allocator, .limited(Include.max_file_size), .of(u8), 0) catch |err| {
-            noPlace(options, err);
+            noFile(options, err, keep, path);
             return err;
         };
-        const full_path = std.fs.path.resolve(allocator, &.{path}) catch |err| {
-            noPlace(options, err);
+        const full_path = Include.fileId(allocator, io, path) catch |err| {
+            noFile(options, err, keep, path);
             return err;
         };
         return parseSource(T, allocator, keep, path, source, .{
             .io = io,
             .http_timeout = options.http_timeout,
+            .before_fetch = options.before_fetch,
             .dir = std.fs.path.dirname(path) orelse "",
             .stack = &.{full_path},
         }, options);
@@ -143,6 +148,12 @@ pub const Config = struct {
     /// An error with nothing to point into: the file was never read.
     fn noPlace(options: ParseOptions, err: anyerror) void {
         if (options.diagnostics) |diag| diag.* = .{ .err = err };
+    }
+
+    // The file the parse was given could not be read: it names the error.
+    fn noFile(options: ParseOptions, err: anyerror, keep: Allocator, path: []const u8) void {
+        const diag = options.diagnostics orelse return;
+        diag.* = .{ .err = err, .file = keep.dupe(u8, path) catch "" };
     }
 
     /// `keep` is what the diagnostics copy the path and the line with: the files

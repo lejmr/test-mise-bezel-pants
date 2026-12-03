@@ -1317,7 +1317,10 @@ test "diagnostics.Unresolved self-reference" {
         \\a = ${a}
         \\    ^ Unresolved
         ,
-        \\mood = ${mood} wombat
+        // A bare ref below an object may be one, so it is evaluated. With
+        // text next to it, `${mood} wombat`, it would be text, which the
+        // object hides unevaluated (spec L776, as a list is).
+        \\mood = ${mood}
         \\       ^ Unresolved
         \\mood = { grumpy = true }
         ,
@@ -1444,6 +1447,19 @@ test "diagnostics.render" {
         \\          ^
         \\
     , out.written());
+}
+
+// A file that cannot be read has no place in it, so the file the parse was
+// given names the error, as the CLI says it: `nope.conf: error: FileNotFound`.
+test "diagnostics.render names a file that cannot be read" {
+    var diag: hocon.Diagnostics = .{};
+    defer diag.deinit(testing.allocator);
+    try testing.expectError(error.FileNotFound, hocon.parseFromFile(hocon.Value, testing.allocator, testing.io, "no-such-wombat.conf", .{ .diagnostics = &diag }));
+
+    var out: std.Io.Writer.Allocating = .init(testing.allocator);
+    defer out.deinit();
+    try diag.render(&out.writer);
+    try testing.expectEqualStrings("no-such-wombat.conf: error: FileNotFound\n", out.written());
 }
 
 // Where a member begins, the token that cannot begin one: after a braced root,
