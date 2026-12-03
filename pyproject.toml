@@ -1,5 +1,5 @@
 [tool.uv.workspace]
-members = ["wxmodel"]
+members = ["wxmodel", "wxunits"]
 
 [dependency-groups]
 dev = [
@@ -10,6 +10,7 @@ dev = [
 
 [tool.ruff]
 line-length = 120
+src = ["*/src"]
 target-version = "py313"
 
 [tool.ruff.lint]
