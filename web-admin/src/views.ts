@@ -41,6 +41,8 @@ export function queueTable(queue: QueueItem[]): string {
       { header: "Naměřeno", cell: (q) => formatValue(q.variable, q.original), align: "right" },
       { header: "Návrh", cell: (q) => formatValue(q.variable, q.proposed), align: "right" },
       { header: "Kontroly", cell: (q) => q.kinds.map((k) => KIND_LABEL[k] ?? k).join(", ") },
+      { header: "", cell: () => "Schválit", button: (q) => ({ action: "approve", id: String(q.id) }) },
+      { header: "", cell: () => "Zamítnout", button: (q) => ({ action: "reject", id: String(q.id) }) },
     ],
     "Žádné korekce ke schválení",
   );
