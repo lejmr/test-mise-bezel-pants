@@ -50,6 +50,10 @@ class QcSummary(BaseModel):
     flagged: int
 
 
+class Decided(BaseModel):
+    approved: int
+
+
 class Proposed(BaseModel):
     station_id: str
     proposed: int
@@ -167,6 +171,15 @@ def create_app(store: Store | None = None, settings: Settings | None = None) -> 
         """Every decision about a correction, newest first."""
         entries = [AuditEntry(correction_id=c, action=a, at=at) for c, a, at in app.state.store.audit()]
         return entries[::-1]
+
+    @app.post("/corrections/approve-all", dependencies=[Depends(operator)])
+    def approve_all(station_id: str, kind: Kind | None = None) -> Decided:
+        """Approves every pending correction of a station, or only those a given check flagged."""
+        items = queue(station_id)
+        chosen = [i for i in items if kind is None or kind.value in i.kinds]
+        for item in chosen:
+            decide(item.id, "approved")
+        return Decided(approved=len(chosen))
 
     @app.post("/corrections/{correction_id}/approve", dependencies=[Depends(operator)])
     def approve(correction_id: int) -> CorrectionOut:
