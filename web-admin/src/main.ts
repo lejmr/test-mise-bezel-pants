@@ -1,17 +1,27 @@
 import "@wx/ui/style.css";
-import { dataClient } from "@wx/client";
+import { adminClient, dataClient, type QcReport } from "@wx/client";
+import { parseRoute } from "./route.ts";
 import { session } from "./session.ts";
-import { loginForm, stationTable } from "./views.ts";
+import { loginForm, stationAdmin, stationTable } from "./views.ts";
 
 const data = dataClient(import.meta.env.VITE_DATA_API ?? "http://127.0.0.1:8001");
 const app = document.querySelector<HTMLElement>("#app")!;
 
-async function render(): Promise<void> {
+const adminApi = () =>
+  adminClient(import.meta.env.VITE_ADMIN_API ?? "http://127.0.0.1:8002", session.token() ?? "");
+
+async function render(report: QcReport | null = null): Promise<void> {
   if (!session.token()) {
     app.innerHTML = loginForm();
     return;
   }
-  app.innerHTML = stationTable(await data.stations());
+  const route = parseRoute(location.hash);
+  if (route.page === "stations") {
+    app.innerHTML = stationTable(await data.stations());
+    return;
+  }
+  const [station, flags] = await Promise.all([data.station(route.id), adminApi().flags(route.id)]);
+  app.innerHTML = stationAdmin(station, flags, report);
 }
 
 app.addEventListener("submit", (event) => {
@@ -21,11 +31,14 @@ app.addEventListener("submit", (event) => {
   session.login(String(new FormData(form).get("token") ?? ""));
   void render();
 });
-app.addEventListener("click", (event) => {
-  if ((event.target as HTMLElement).dataset.action === "logout") {
+app.addEventListener("click", async (event) => {
+  const target = (event.target as HTMLElement).dataset;
+  if (target.action === "logout") {
     session.logout();
-    void render();
+    await render();
+  } else if (target.action === "qc" && target.station) {
+    await render(await adminApi().runQc(target.station));
   }
 });
-window.addEventListener("hashchange", render);
+window.addEventListener("hashchange", () => render());
 void render();
