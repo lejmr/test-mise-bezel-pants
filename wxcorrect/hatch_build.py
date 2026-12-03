@@ -18,9 +18,9 @@ class WxqcLibrary(BuildHookInterface):
         built = WXQC_LIB / name
         if not built.exists():
             raise RuntimeError(f"{built} is missing: build wxqc first (zig build -Doptimize=ReleaseFast in ../wxqc)")
-        lib_dir = Path(self.root) / "src" / "admin_api" / "corrections" / "_lib"
+        lib_dir = Path(self.root) / "src" / "wxcorrect" / "_lib"
         lib_dir.mkdir(exist_ok=True)
         shutil.copy2(built, lib_dir / name)
-        build_data["artifacts"].append(f"src/admin_api/corrections/_lib/{name}")
+        build_data["artifacts"].append(f"src/wxcorrect/_lib/{name}")
         build_data["pure_python"] = False
         build_data["tag"] = f"py3-none-{next(iter(platform_tags()))}"

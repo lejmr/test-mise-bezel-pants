@@ -2,7 +2,7 @@ from datetime import timedelta
 
 import pytest
 
-from admin_api.corrections import propose
+from wxcorrect import propose
 from wxmodel import Variable
 
 from .conftest import T0, hourly
