@@ -105,12 +105,12 @@ class Store:
         return self._conn.execute("PRAGMA user_version").fetchone()[0]
 
     @classmethod
-    def open(cls, settings: DatabaseSettings) -> "Store":
+    def open(cls, settings: DatabaseSettings) -> Store:
         timeout = settings.busy_timeout.total_seconds()
         return cls(sqlite3.connect(Path(settings.path), timeout=timeout, check_same_thread=False))
 
     @classmethod
-    def memory(cls) -> "Store":
+    def memory(cls) -> Store:
         return cls(sqlite3.connect(":memory:", check_same_thread=False))
 
     def close(self) -> None:

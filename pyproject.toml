@@ -12,13 +12,13 @@ dev = [
 [tool.ruff]
 line-length = 120
 src = ["*/src", "services/*/src"]
-target-version = "py313"
+target-version = "py314"
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "UP", "B", "SIM", "RUF"]
 
 [tool.ty.environment]
-python-version = "3.13"
+python-version = "3.14"
 
 [tool.uv]
 # fastapi 0.164.0 tests against sentry-sdk 2 (upstream moved to 3 after 0.165.0)
