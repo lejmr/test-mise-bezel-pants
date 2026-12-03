@@ -11,6 +11,11 @@ root = "hocon"
 [monorepo.projects."custom:wxcalc"]
 root = "wxcalc"
 
+# imports wxcalc as a Zig module (build.zig.zon path dependency)
+[monorepo.projects."custom:wxqc"]
+root = "wxqc"
+depends = ["custom:wxcalc"]
+
 # edges uv cannot see: Python members that load a Zig member's library
 [monorepo.projects."uv:zig-hocon"]
 depends_add = ["custom:hocon"]
@@ -39,6 +44,7 @@ root = ["*"]
 ignored = ["!**/.zig-cache/**", "!**/zig-out/**", "!**/__pycache__/**", "!**/.ruff_cache/**", "!**/.pdm-build/**", "!**/build/**", "!**/*.egg-info/**", "!**/dist/**", "!**/node_modules/**", "!fastapi/coverage/**"]
 hocon = ["hocon/**"]
 wxcalc = ["wxcalc/**"]
+wxqc = ["wxqc/**", "@group:wxcalc"]
 wxmodel = ["wxmodel/**"]
 wxunits = ["wxunits/**"]
 fastapi = ["fastapi/**"]
