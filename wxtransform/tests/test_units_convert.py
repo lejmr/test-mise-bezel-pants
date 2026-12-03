@@ -2,8 +2,8 @@ import math
 
 import pytest
 
-from wxunits import UnknownUnit, convert, units_of
-from wxunits.convert import QUANTITIES
+from wxtransform.units import UnknownUnit, convert, units_of
+from wxtransform.units.convert import QUANTITIES
 
 
 @pytest.mark.parametrize(
