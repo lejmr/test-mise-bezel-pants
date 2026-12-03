@@ -12,7 +12,7 @@ running the oracle rather than by reading the spec.
 | `Tokenizer.zig` | bytes → tokens | lexical: what is a word, a quote, a separator |
 | `Ast.zig` | tokens → tree | syntactic: what is a member, a value, a substitution |
 | `Value.zig` | tree → values | semantic, as far as it goes without the whole document: concatenation, merging, path splitting |
-| *(not built)* includes | tree → tree | splice included files in |
+| `Include.zig` | include node → object | find the file (path or http URL), read it in its format, hand back its object; `Value.fromNode` merges it in where the include stands |
 | *(not built)* evaluation | values → values | resolve substitutions, convert types |
 
 The line between parser and evaluation: **an error belongs to the parser only if
@@ -32,15 +32,14 @@ rather than the text it was written as.
 parse()
 └── parseContainer(ending, containerType)   KNOWS where it is: root / block / array
     │                                       loops over MEMBERS (or, in an array, values)
-    ├── newline | comma        → skip           (separators are handled here, only here)
-    ├── string | quoted_string → in an array:  parseValue()
-    │                            `include`:    parseInclude()
+    ├── newline                → skip           (separators are handled here, only here)
+    ├── comma                  → skip, once per element: no leading or doubled comma
+    ├── in an array, anything  → parseValue()   an element is a value, so `[1] [2]`
+    │                                           concatenates and `${…}` is legal
+    ├── string | quoted_string → `include`:    parseInclude()
     │                            otherwise:    parseMember()
-    ├── l_brace                → parseContainer(.block)    root or array only
-    ├── l_bracket              → parseContainer(.array)    root or array only
-    └── ${ | ${?              → parseValue()              ARRAY ONLY — a substitution
-                                                           is a value, and where a member
-                                                           begins there is no key for it
+    ├── l_brace                → parseContainer(.block)    root only, as the whole document
+    └── l_bracket              → parseContainer(.array)    root only, as the whole document
 
 parseMember()    key, separator, value. Requires the separator, so nothing but an
 │                `.assignment` can come back — and nothing needs checking after.
@@ -50,7 +49,7 @@ parseMember()    key, separator, value. Requires the separator, so nothing but a
 parseValue()     does NOT know where it is. Loops over the PARTS of one value.
 ├── parseText()       text parts
 ├── parseContainer()  a block or an array part
-└── parseValue()      the path inside `${…}`, then `}` is required
+└── parseText()       the path inside `${…}`, then `}` is required
 ```
 
 That dispatch is the whole design. Anything that depends on *position* must be
@@ -61,9 +60,13 @@ into `parseValue`/`parseText` means the decision is at the wrong level.
 The general form: **decide before delegating when position and one token are
 enough; check afterwards only when they are not.** `{ {a=1} }` is caught by the
 first (a `{` where a member begins), `a = b\nc` by the second (`c` looks like a
-key until the input runs out). The inside of `${…}` is the one place that
-delegates wide and narrows after: `parseValue` parses it and `isPathText`
-rejects whatever a path may not contain.
+key until the input runs out). The inside of `${…}` is text only: `parseText`
+stops at anything a path may not contain, and the `}` required next catches it.
+
+Only a value's text goes through `checkNumbers` — a word starting with a digit or
+`-` has to start with a JSON number (`01`, `1.`, `1e`, `-foo` are errors). A key
+and a `${…}` path are exempt, because there a dot separates elements: `1.2.3 = x`
+is a path of three.
 
 Newlines are skipped in exactly three places, all of them places where the
 parser has already committed and is waiting for something: before the separator
@@ -160,6 +163,9 @@ include # c\n"x.conf"     spliced     and so are comments (folded into .newline)
 include,"x.conf"          ERROR: include keyword is not followed by a quoted string
 include "a" "b"           ERROR: Expecting end of input or a comma
 include ${a}              ERROR       a substitution is not a quoted string
+include file("x.conf")    spliced     also url(…), classpath(…), required(…) around any of those
+include required(file("x"))  spliced  the wrappers are stored in the node, outermost first
+include.foo : 42          ERROR       an unquoted key may not begin with `include` at all
 include = 42              ERROR
 Include "x.conf"          ERROR       case-sensitive
 a = include "x"           {"a":"include x"}       value side: ordinary text
@@ -168,6 +174,15 @@ a { include "x.conf" }    spliced     allowed inside a block
 ```
 
 The terminator set after the path is newline / comma / eof / `}` / `]`.
+
+The tokenizer knows no parentheses: `required(file(` is one unquoted string and
+every run of `)` another, so `parseInclude` takes them apart itself. Everything
+after the node is `Include.zig`'s business: a plain name is found beside the
+including file, `file("…")` from the working directory, an http(s) URL is
+fetched, and a name inside a file that came from a URL is a URL on the same
+server. The included file goes file → tree → value and is merged in place; it
+is never resolved alone, because a substitution in it has to see keys the
+including file defines later.
 
 ### The key side is only strings
 
@@ -183,8 +198,9 @@ a${b} = 1      ERROR            not even next to one
 ```
 
 The separator after a key is `=`, `:` (both arrive as `.assignment`), or nothing
-at all before a `{`. HOCON also has `+=` (`a += 1` → `{"a":${?a}[1]}`); the
-tokenizer does not know it yet.
+at all before a `{`. HOCON also has `+=` (`a += 1` → `{"a":${?a}[1]}`): one token,
+`.plus_assignment`, and an `append` node in the tree. The `${?a}` it stands for
+needs the field's whole path, so value building writes it, not the parser.
 
 ### Paths as keys
 
