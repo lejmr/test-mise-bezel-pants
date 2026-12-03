@@ -8,5 +8,9 @@
   "scripts": {
     "gen": "openapi-typescript ../services/data-api/openapi.json -o src/generated/data.d.ts && openapi-typescript ../services/admin-api/openapi.json -o src/generated/admin.d.ts",
     "typecheck": "bun run gen && tsc --noEmit"
+  },
+  "devDependencies": {
+    "openapi-typescript": "^7.13.0",
+    "typescript": "^5.9.3"
   }
 }
