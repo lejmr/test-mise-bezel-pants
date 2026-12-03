@@ -20,3 +20,12 @@ def test_qc_run_stores_its_flags(client, store):
     store.put_observations(hourly([5.0, 5.2, 5.1, 5.3, 5.2, 5.1, 5.3, 5.2, 5.1, 5.3, 5.2, 5.1, 5.2]))
     client.post("/qc/praha")
     assert client.get("/flags").json() == []
+
+
+def test_proposals_from_stored_flags_are_pending_once(client, store):
+    store.put_observations(hourly([5.0, 5.2, 5.1, 5.3, 5.2, 5.1, 25.0, 5.2, 5.1, 5.3, 5.2, 5.1, 5.2]))
+    client.post("/qc/praha")
+    assert client.post("/corrections/propose/praha").json() == {"station_id": "praha", "proposed": 2}
+    assert client.post("/corrections/propose/praha").json()["proposed"] == 0
+    pending = client.get("/corrections", params={"status": "pending"}).json()
+    assert [(c["time"][11:13], c["original"]) for c in pending] == [("06", 25.0), ("07", 5.2)]
