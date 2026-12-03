@@ -1,4 +1,5 @@
 import json
+import logging
 import os
 from collections.abc import Mapping
 from dataclasses import dataclass
@@ -46,12 +47,18 @@ class AdminSettings:
 
 
 @dataclass(frozen=True, slots=True)
+class LoggingSettings:
+    level: str
+
+
+@dataclass(frozen=True, slots=True)
 class Settings:
     database: DatabaseSettings
     http: HttpSettings
     qc: QcSettings
     ingest: IngestSettings
     admin: AdminSettings
+    logging: LoggingSettings
 
 
 def _settings(tree: ConfigTree) -> Settings:
@@ -73,6 +80,7 @@ def _settings(tree: ConfigTree) -> Settings:
         ),
         ingest=IngestSettings(max_batch=tree.get_int("ingest.max-batch")),
         admin=AdminSettings(token=tree.get_string("admin.token")),
+        logging=LoggingSettings(level=tree.get_string("logging.level").upper()),
     )
 
 
@@ -121,3 +129,14 @@ def load(
         return _settings(tree)
     except ConfigException as err:
         raise ConfigError(str(err)) from err
+
+
+def configure_logging(settings: Settings, service: str) -> None:
+    """One format for every service: time, service, level, logger and message, at the configured level."""
+    if settings.logging.level not in logging.getLevelNamesMapping():
+        raise ConfigError(f"logging.level: unknown level {settings.logging.level}")
+    logging.basicConfig(
+        level=settings.logging.level,
+        format=f"%(asctime)s {service} %(levelname)s %(name)s: %(message)s",
+        force=True,
+    )
