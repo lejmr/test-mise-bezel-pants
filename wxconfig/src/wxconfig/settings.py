@@ -52,6 +52,7 @@ class QcSettings:
     max_step_per_hour: dict[str, float]
     flatline_after: timedelta
     spike_sigma: float
+    range: dict[str, tuple[float, float]]
 
 
 @dataclass(frozen=True, slots=True)
@@ -96,6 +97,7 @@ def _settings(tree: ConfigTree) -> Settings:
             max_step_per_hour={k: float(v) for k, v in tree.get_config("qc.max-step-per-hour").as_dict().items()},
             flatline_after=tree.get_duration("qc.flatline-after"),
             spike_sigma=tree.get_float("qc.spike-sigma"),
+            range={k: (float(lo), float(hi)) for k, (lo, hi) in tree.get_config("qc.range").as_dict().items()},
         ),
         ingest=IngestSettings(max_batch=tree.get_int("ingest.max-batch")),
         admin=AdminSettings(token=tree.get_string("admin.token")),
