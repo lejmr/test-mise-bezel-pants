@@ -1,6 +1,10 @@
+import hmac
 from datetime import UTC, datetime
+from typing import Annotated
 
-from fastapi import FastAPI, HTTPException
+from fastapi import Depends, FastAPI, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import AwareDatetime, BaseModel
 
 from wxconfig import Settings, load
@@ -50,8 +54,23 @@ def create_app(store: Store | None = None, settings: Settings | None = None) -> 
     settings = settings or load()
     app = FastAPI(title="wx admin", version="0.1.0")
     app.state.store = store or Store.open(settings.database)
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=list(settings.http.cors_origins),
+        allow_methods=["GET", "POST"],
+        allow_headers=["authorization"],
+    )
+    bearer = HTTPBearer(auto_error=False)
 
-    @app.post("/qc/{station_id}")
+    def operator(credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)]) -> None:
+        """Changes need the configured token; without one configured nothing may change."""
+        token = settings.admin.token
+        if not token:
+            raise HTTPException(503, "no admin token configured")
+        if credentials is None or not hmac.compare_digest(credentials.credentials, token):
+            raise HTTPException(401, "operator token required", headers={"WWW-Authenticate": "Bearer"})
+
+    @app.post("/qc/{station_id}", dependencies=[Depends(operator)])
     def qc(station_id: str, start: AwareDatetime | None = None, end: AwareDatetime | None = None) -> QcReport:
         """Runs every check over the station's observations in the range; its flags replace the stored ones there."""
         if station_id not in {s.id for s in app.state.store.stations()}:
@@ -76,7 +95,7 @@ def create_app(store: Store | None = None, settings: Settings | None = None) -> 
             for f in app.state.store.flags(station_id)
         ]
 
-    @app.post("/corrections/propose/{station_id}")
+    @app.post("/corrections/propose/{station_id}", dependencies=[Depends(operator)])
     def propose_corrections(station_id: str) -> Proposed:
         """A pending correction for every stored flag of the station that has none pending yet."""
         store = app.state.store
@@ -123,11 +142,11 @@ def create_app(store: Store | None = None, settings: Settings | None = None) -> 
             raise HTTPException(409, f"correction {correction_id} is not pending")
         return out(decided)
 
-    @app.post("/corrections/{correction_id}/approve")
+    @app.post("/corrections/{correction_id}/approve", dependencies=[Depends(operator)])
     def approve(correction_id: int) -> CorrectionOut:
         return decide(correction_id, "approved")
 
-    @app.post("/corrections/{correction_id}/reject")
+    @app.post("/corrections/{correction_id}/reject", dependencies=[Depends(operator)])
     def reject(correction_id: int) -> CorrectionOut:
         return decide(correction_id, "rejected")
 
