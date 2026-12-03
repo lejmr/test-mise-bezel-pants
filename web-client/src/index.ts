@@ -1,5 +1,6 @@
 export {
   type AdminClient,
+  type AuditEntry,
   adminClient,
   type Correction,
   type Proposed,

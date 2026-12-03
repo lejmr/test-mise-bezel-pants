@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import type { QueueItem, StationFlag } from "@wx/client";
 import { parseRoute } from "./route.ts";
 import { session } from "./session.ts";
-import { flagTable, loginForm, queueTable, stationAdmin, stationTable } from "./views.ts";
+import { auditPage, flagTable, loginForm, queueTable, stationAdmin, stationTable } from "./views.ts";
 
 test("login form, with an escaped error", () => {
   expect(loginForm()).toContain('type="password"');
@@ -82,4 +82,11 @@ test("each queued correction can be approved or rejected", () => {
   const html = queueTable([item]);
   expect(html).toContain('<button data-action="approve" data-id="3">Schválit</button>');
   expect(html).toContain('<button data-action="reject" data-id="3">Zamítnout</button>');
+});
+
+test("audit in Czech", () => {
+  const html = auditPage([{ correction_id: 3, action: "approved", at: "2026-11-01T09:00:00Z" }]);
+  expect(html).toContain("<td>schváleno</td>");
+  expect(html).toContain('<td class="num">#3</td>');
+  expect(parseRoute("#/audit")).toEqual({ page: "audit" });
 });
