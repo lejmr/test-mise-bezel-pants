@@ -41,11 +41,17 @@ class IngestSettings:
 
 
 @dataclass(frozen=True, slots=True)
+class AdminSettings:
+    token: str
+
+
+@dataclass(frozen=True, slots=True)
 class Settings:
     database: DatabaseSettings
     http: HttpSettings
     qc: QcSettings
     ingest: IngestSettings
+    admin: AdminSettings
 
 
 def _settings(tree: ConfigTree) -> Settings:
@@ -66,6 +72,7 @@ def _settings(tree: ConfigTree) -> Settings:
             spike_sigma=tree.get_float("qc.spike-sigma"),
         ),
         ingest=IngestSettings(max_batch=tree.get_int("ingest.max-batch")),
+        admin=AdminSettings(token=tree.get_string("admin.token")),
     )
 
 

@@ -32,3 +32,8 @@ def test_a_port_that_is_not_a_number_names_the_key():
 
 def test_cors_origins_default_to_the_dev_servers():
     assert load(env={}).http.cors_origins == ("http://localhost:5173", "http://localhost:5174")
+
+
+def test_admin_token_from_the_environment():
+    assert load(env={}).admin.token == ""
+    assert load(env={"WX_ADMIN_TOKEN": "s3cret"}).admin.token == "s3cret"
