@@ -26,6 +26,9 @@ export function dataClient(base: string, fetchImpl: Fetch = fetch) {
       get<Series>(`/stations/${id(stationId)}/resampled`, { ...range, step_minutes: stepMinutes }),
     latest: (stationId: string) => get<Point>(`/stations/${id(stationId)}/latest`),
     quality: (stationId: string) => get<Quality>(`/stations/${id(stationId)}/quality`),
+    /** The address of the series as CSV, for a download link. */
+    csvUrl: (stationId: string, range: Range = {}) =>
+      url(base, `/stations/${id(stationId)}/series.csv`, { ...range }),
   };
 }
 
