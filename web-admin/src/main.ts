@@ -3,12 +3,19 @@ import { adminClient, dataClient, type QcReport } from "@wx/client";
 import { layout } from "@wx/ui";
 import { parseRoute } from "./route.ts";
 import { session } from "./session.ts";
-import { loginForm, stationAdmin, stationTable } from "./views.ts";
+import { auditPage, loginForm, stationAdmin, stationTable } from "./views.ts";
 
 const data = dataClient(import.meta.env.VITE_DATA_API ?? "http://127.0.0.1:8001");
 const app = document.querySelector<HTMLElement>("#app")!;
 const show = (body: string) => {
-  app.innerHTML = layout("Počasí – správa", [["#/", "Stanice"]], body);
+  app.innerHTML = layout(
+    "Počasí – správa",
+    [
+      ["#/", "Stanice"],
+      ["#/audit", "Rozhodnutí"],
+    ],
+    body,
+  );
 };
 
 const adminApi = () =>
@@ -20,6 +27,10 @@ async function render(report: QcReport | null = null): Promise<void> {
     return;
   }
   const route = parseRoute(location.hash);
+  if (route.page === "audit") {
+    show(auditPage(await adminApi().audit()));
+    return;
+  }
   if (route.page === "stations") {
     show(stationTable(await data.stations()));
     return;

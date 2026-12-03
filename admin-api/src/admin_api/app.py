@@ -39,6 +39,12 @@ class QueueItem(CorrectionOut):
     severity: float
 
 
+class AuditEntry(BaseModel):
+    correction_id: int
+    action: str
+    at: AwareDatetime
+
+
 class Proposed(BaseModel):
     station_id: str
     proposed: int
@@ -141,6 +147,12 @@ def create_app(store: Store | None = None, settings: Settings | None = None) -> 
         if decided is None:
             raise HTTPException(409, f"correction {correction_id} is not pending")
         return out(decided)
+
+    @app.get("/audit")
+    def audit() -> list[AuditEntry]:
+        """Every decision about a correction, newest first."""
+        entries = [AuditEntry(correction_id=c, action=a, at=at) for c, a, at in app.state.store.audit()]
+        return entries[::-1]
 
     @app.post("/corrections/{correction_id}/approve", dependencies=[Depends(operator)])
     def approve(correction_id: int) -> CorrectionOut:
