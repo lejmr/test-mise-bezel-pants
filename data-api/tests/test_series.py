@@ -1,0 +1,23 @@
+def test_series_in_a_range(client):
+    body = client.get("/stations/praha/series", params={"start": "2026-11-01T01:00:00Z", "end": "2026-11-01T02:00:00Z"})
+    points = body.json()["points"]
+    assert [p["time"] for p in points] == ["2026-11-01T01:00:00Z", "2026-11-01T01:20:00Z", "2026-11-01T01:40:00Z"]
+    assert points[0]["temp_c"] == 3.0
+    assert points[0]["wind_ms"] is None
+
+
+def test_whole_series_without_a_range(client):
+    assert len(client.get("/stations/praha/series").json()["points"]) == 72
+
+
+def test_station_without_data_has_an_empty_series(client):
+    assert client.get("/stations/brno/series").json() == {"station_id": "brno", "points": []}
+
+
+def test_end_before_start_is_422(client):
+    params = {"start": "2026-11-02T00:00:00Z", "end": "2026-11-01T00:00:00Z"}
+    assert client.get("/stations/praha/series", params=params).status_code == 422
+
+
+def test_series_of_an_unknown_station_is_404(client):
+    assert client.get("/stations/nowhere/series").status_code == 404
