@@ -25,13 +25,34 @@ const STEPS: [number, string][] = [
   [360, "Šestihodinové průměry"],
 ];
 
-export function stepLinks(stationId: string, current: number): string {
-  const links = STEPS.map(([step, label]) =>
-    step === current
-      ? `<strong>${label}</strong>`
-      : `<a href="#/station/${encodeURIComponent(stationId)}${step ? `?step=${step}` : ""}">${label}</a>`,
-  );
-  return `<nav>${links.join(" · ")}</nav>`;
+const PERIODS: [number, string][] = [
+  [1, "Den"],
+  [7, "Týden"],
+  [0, "Vše"],
+];
+
+function href(stationId: string, step: number, days: number): string {
+  const query = new URLSearchParams();
+  if (step) query.set("step", String(step));
+  if (days) query.set("days", String(days));
+  const qs = query.toString();
+  return `#/station/${encodeURIComponent(stationId)}${qs ? `?${qs}` : ""}`;
+}
+
+function choices(options: [number, string][], current: number, link: (value: number) => string): string {
+  return options
+    .map(([value, label]) =>
+      value === current ? `<strong>${label}</strong>` : `<a href="${link(value)}">${label}</a>`,
+    )
+    .join(" · ");
+}
+
+export function stepLinks(stationId: string, current: number, days = 0): string {
+  return `<nav>${choices(STEPS, current, (step) => href(stationId, step, days))}</nav>`;
+}
+
+export function periodLinks(stationId: string, step: number, current: number): string {
+  return `<nav>${choices(PERIODS, current, (days) => href(stationId, step, days))}</nav>`;
 }
 
 export function qualityBadge(quality: Quality): string {
@@ -51,6 +72,7 @@ export function stationPage(
   latest: Point | null,
   step = 0,
   quality: Quality | null = null,
+  days = 0,
 ): string {
   const charts = CHARTED.filter((v) => points.some((p) => p[v] !== null && p[v] !== undefined)).map((v) => {
     const chart = lineChart(
@@ -63,7 +85,8 @@ export function stationPage(
     `<h1>${escapeHtml(station.name)}</h1>`,
     quality ? qualityBadge(quality) : "",
     latest ? latestPanel(latest) : "<p>Zatím žádná měření.</p>",
-    stepLinks(station.id, step),
+    stepLinks(station.id, step, days),
+    periodLinks(station.id, step, days),
     ...charts,
   ].join("");
 }

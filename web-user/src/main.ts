@@ -1,5 +1,5 @@
 import { ApiError, dataClient } from "@wx/client";
-import { parseRoute } from "./route.ts";
+import { parseRoute, startOf } from "./route.ts";
 import { failure, stationList, stationPage } from "./views.ts";
 
 const api = dataClient(import.meta.env.VITE_DATA_API ?? "http://127.0.0.1:8001");
@@ -15,14 +15,16 @@ async function render(): Promise<void> {
     const [station, points, latest, quality] = await Promise.all([
       api.station(route.id),
       route.step
-        ? api.resampled(route.id, route.step).then((s) => s.points)
-        : api.series(route.id, { limit: 5000 }).then((p) => p.points),
+        ? api
+            .resampled(route.id, route.step, { start: startOf(route.days, new Date()) })
+            .then((s) => s.points)
+        : api.series(route.id, { start: startOf(route.days, new Date()), limit: 5000 }).then((p) => p.points),
       api
         .latest(route.id)
         .catch((e: unknown) => (e instanceof ApiError && e.status === 404 ? null : Promise.reject(e))),
       api.quality(route.id),
     ]);
-    app.innerHTML = stationPage(station, points, latest, route.step, quality);
+    app.innerHTML = stationPage(station, points, latest, route.step, quality, route.days);
   } catch (error) {
     app.innerHTML = failure(String(error));
   }
