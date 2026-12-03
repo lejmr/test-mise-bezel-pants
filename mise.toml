@@ -24,6 +24,9 @@ depends_add = ["custom:hocon"]
 [monorepo.projects."uv:wxtransform"]
 depends_add = ["custom:wxcalc"]
 
+[monorepo.projects."uv:admin-api"]
+depends_add = ["custom:wxqc"]
+
 [settings.task]
 # prefix mode prints the label and the line in two writes, so parallel tasks splice lines; keep-order does not
 output = "keep-order"
@@ -53,5 +56,5 @@ depends = ["//...:build"]
 [tasks.sync]
 description = "Install the workspace into the shared .venv once, before any Python task"
 # the build hooks of these members copy a Zig library built here
-depends = ["//hocon:build", "//wxcalc:build"]
+depends = ["//hocon:build", "//wxcalc:build", "//wxqc:build"]
 run = "uv sync --locked --all-packages --all-groups --all-extras"
