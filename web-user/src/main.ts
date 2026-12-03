@@ -30,7 +30,17 @@ async function render(): Promise<void> {
         .catch((e: unknown) => (e instanceof ApiError && e.status === 404 ? null : Promise.reject(e))),
       api.quality(route.id),
     ]);
-    show(stationPage(station, points, latest, route.step, quality, route.days));
+    show(
+      stationPage(
+        station,
+        points,
+        latest,
+        route.step,
+        quality,
+        route.days,
+        api.csvUrl(route.id, { start: startOf(route.days, new Date()) }),
+      ),
+    );
   } catch (error) {
     show(failure(String(error)));
   }
