@@ -37,6 +37,10 @@ int wx_sea_level_pressure(double station_hpa, double elevation_m, double temp_c,
 /* Inverse of wx_dew_point. dew_point_c must not exceed temp_c. */
 int wx_relative_humidity(double temp_c, double dew_point_c, double *out);
 
+/* Vector mean of n wind readings: speeds >= 0, directions in [0, 360] degrees
+   (meteorological, where the wind blows from). Writes the mean speed and direction. */
+int wx_wind_mean(const double *speed_ms, const double *direction_deg, size_t n, double *out_speed, double *out_direction);
+
 #ifdef __cplusplus
 }
 #endif
