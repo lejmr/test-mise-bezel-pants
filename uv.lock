@@ -2857,10 +2857,14 @@ version = "0.1.0"
 source = { editable = "wxtransform" }
 dependencies = [
     { name = "wxmodel" },
+    { name = "wxunits" },
 ]
 
 [package.metadata]
-requires-dist = [{ name = "wxmodel", editable = "wxmodel" }]
+requires-dist = [
+    { name = "wxmodel", editable = "wxmodel" },
+    { name = "wxunits", editable = "wxunits" },
+]
 
 [[package]]
 name = "wxunits"
