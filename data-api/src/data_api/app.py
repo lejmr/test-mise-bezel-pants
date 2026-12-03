@@ -1,6 +1,7 @@
 from datetime import timedelta
 
 from fastapi import FastAPI, HTTPException, Query
+from fastapi.middleware.cors import CORSMiddleware
 from pydantic import AwareDatetime, BaseModel
 
 from wxconfig import Settings, load
@@ -53,6 +54,7 @@ def create_app(store: Store | None = None, settings: Settings | None = None) -> 
     settings = settings or load()
     app = FastAPI(title="wx data", version="0.1.0")
     app.state.store = store or Store.open(settings.database)
+    app.add_middleware(CORSMiddleware, allow_origins=list(settings.http.cors_origins), allow_methods=["GET"])
 
     def station_or_404(station_id: str) -> StationOut:
         for s in app.state.store.stations():
