@@ -1,0 +1,22 @@
+import { expect, test } from "bun:test";
+import { escapeHtml, table } from "./table.ts";
+
+const columns = [
+  { header: "Stanice", cell: (r: { id: string; t: number }) => r.id },
+  { header: "°C", cell: (r: { id: string; t: number }) => r.t.toFixed(1), align: "right" as const },
+];
+
+test("a row per item and a header", () => {
+  const html = table([{ id: "praha", t: 4.5 }], columns);
+  expect(html).toContain("<th>Stanice</th>");
+  expect(html).toContain('<td class="num">4.5</td>');
+});
+
+test("cells are escaped", () => {
+  expect(table([{ id: "<b>x</b>", t: 1 }], columns)).toContain("&#60;b&#62;x&#60;/b&#62;");
+  expect(escapeHtml(`"'&`)).toBe("&#34;&#39;&#38;");
+});
+
+test("an empty table says so across all columns", () => {
+  expect(table([], columns)).toContain('<td colspan="2">Žádná data</td>');
+});
