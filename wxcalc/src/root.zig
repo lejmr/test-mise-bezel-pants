@@ -1,7 +1,7 @@
 const std = @import("std");
 
-const ok: c_int = 0;
-const invalid_argument: c_int = 1;
+pub const ok: c_int = 0;
+pub const invalid_argument: c_int = 1;
 
 pub const Summary = extern struct {
     min: f64,
@@ -9,7 +9,7 @@ pub const Summary = extern struct {
     mean: f64,
 };
 
-export fn wx_moving_average(in: [*]const f64, n: usize, window: usize, out: [*]f64) c_int {
+pub export fn wx_moving_average(in: [*]const f64, n: usize, window: usize, out: [*]f64) c_int {
     if (n == 0 or window == 0) return invalid_argument;
     var sum: f64 = 0;
     for (0..n) |i| {
@@ -20,7 +20,7 @@ export fn wx_moving_average(in: [*]const f64, n: usize, window: usize, out: [*]f
     return ok;
 }
 
-export fn wx_summary(in: [*]const f64, n: usize, out: *Summary) c_int {
+pub export fn wx_summary(in: [*]const f64, n: usize, out: *Summary) c_int {
     if (n == 0) return invalid_argument;
     var lo = in[0];
     var hi = in[0];
@@ -34,7 +34,7 @@ export fn wx_summary(in: [*]const f64, n: usize, out: *Summary) c_int {
     return ok;
 }
 
-export fn wx_dew_point(temp_c: f64, rh_pct: f64, out: *f64) c_int {
+pub export fn wx_dew_point(temp_c: f64, rh_pct: f64, out: *f64) c_int {
     if (!(rh_pct > 0 and rh_pct <= 100)) return invalid_argument;
     const a = 17.62;
     const b = 243.12;
@@ -43,7 +43,7 @@ export fn wx_dew_point(temp_c: f64, rh_pct: f64, out: *f64) c_int {
     return ok;
 }
 
-export fn wx_heat_index(temp_c: f64, rh_pct: f64, out: *f64) c_int {
+pub export fn wx_heat_index(temp_c: f64, rh_pct: f64, out: *f64) c_int {
     if (!(rh_pct >= 0 and rh_pct <= 100)) return invalid_argument;
     const t = temp_c * 9.0 / 5.0 + 32.0;
     const rh = rh_pct;
@@ -67,7 +67,7 @@ export fn wx_heat_index(temp_c: f64, rh_pct: f64, out: *f64) c_int {
     return ok;
 }
 
-export fn wx_sea_level_pressure(station_hpa: f64, elevation_m: f64, temp_c: f64, out: *f64) c_int {
+pub export fn wx_sea_level_pressure(station_hpa: f64, elevation_m: f64, temp_c: f64, out: *f64) c_int {
     if (!(station_hpa > 0) or !(temp_c > -273.15) or !(elevation_m > -500)) return invalid_argument;
     // Hypsometric reduction with the standard lapse rate (WMO No. 8, the formula of the international barometer).
     const lapse = 0.0065 * elevation_m;
@@ -75,7 +75,7 @@ export fn wx_sea_level_pressure(station_hpa: f64, elevation_m: f64, temp_c: f64,
     return ok;
 }
 
-export fn wx_relative_humidity(temp_c: f64, dew_point_c: f64, out: *f64) c_int {
+pub export fn wx_relative_humidity(temp_c: f64, dew_point_c: f64, out: *f64) c_int {
     // A dew point above the air temperature means supersaturation, which a station does not report.
     if (!(dew_point_c <= temp_c + 1e-9) or !(dew_point_c > -100)) return invalid_argument;
     const a = 17.62;
@@ -84,7 +84,7 @@ export fn wx_relative_humidity(temp_c: f64, dew_point_c: f64, out: *f64) c_int {
     return ok;
 }
 
-export fn wx_wind_mean(speed_ms: [*]const f64, direction_deg: [*]const f64, n: usize, out_speed: *f64, out_direction: *f64) c_int {
+pub export fn wx_wind_mean(speed_ms: [*]const f64, direction_deg: [*]const f64, n: usize, out_speed: *f64, out_direction: *f64) c_int {
     if (n == 0) return invalid_argument;
     // Directions are averaged as vectors: the plain mean of 350 and 10 degrees is 180, the vector mean is 0.
     var u: f64 = 0;

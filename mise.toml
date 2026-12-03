@@ -12,6 +12,11 @@ root = "hocon"
 [monorepo.projects."custom:wxcalc"]
 root = "wxcalc"
 
+# imports wxcalc as a Zig module (build.zig.zon path dependency)
+[monorepo.projects."custom:wxqc"]
+root = "wxqc"
+depends = ["custom:wxcalc"]
+
 # edges uv cannot see: Python members that load a Zig member's library
 [monorepo.projects."uv:zig-hocon"]
 depends_add = ["custom:hocon"]
