@@ -1,0 +1,26 @@
+# Web members (Bun workspace): tasks.<name>.extends = "web-<name>" in the member's mise.toml
+# sources: the member's tree without what git ignores, the root's web files and, with `^`, what it reads of the members
+# it uses: TypeScript, CSS, package.json, and the APIs' openapi.json web-client generates its types from
+
+[task_templates.web-format]
+depends = ["//:install"]
+run = "bun x biome check ."
+sources = ["**/*", "!@gitignore", "{{ vars.root }}/package.json", "{{ vars.root }}/bun.lock", "{{ vars.root }}/biome.json", "{{ vars.root }}/tsconfig.base.json"]
+
+[task_templates.web-typecheck]
+depends = ["//:install"]
+run = "bun run typecheck"
+sources = ["**/*", "^src/**/*.{ts,css}", "!^**/*.test.ts", "^package.json", "^openapi.json", "!@gitignore", "{{ vars.root }}/package.json", "{{ vars.root }}/bun.lock", "{{ vars.root }}/biome.json", "{{ vars.root }}/tsconfig.base.json"]
+
+[task_templates.web-test]
+depends = ["//:install"]
+run = "bun test"
+sources = ["**/*", "^src/**/*.{ts,css}", "!^**/*.test.ts", "^package.json", "^openapi.json", "!@gitignore", "{{ vars.root }}/package.json", "{{ vars.root }}/bun.lock", "{{ vars.root }}/biome.json", "{{ vars.root }}/tsconfig.base.json"]
+
+[task_templates.web-build]
+depends = ["//:install"]
+run = "bun run build"
+sources = ["**/*", "^src/**/*.{ts,css}", "!^**/*.test.ts", "^package.json", "^openapi.json", "!@gitignore", "{{ vars.root }}/package.json", "{{ vars.root }}/bun.lock", "{{ vars.root }}/biome.json", "{{ vars.root }}/tsconfig.base.json"]
+
+[task_templates.web-validate]
+depends = ["format", "typecheck", "test", "build"]
