@@ -35,3 +35,9 @@ test("an error status throws ApiError with the API's detail", async () => {
   expect((error as ApiError).status).toBe(404);
   expect((error as ApiError).message).toBe("HTTP 404: unknown station x");
 });
+
+test("csv download address", () => {
+  expect(dataClient("http://api/").csvUrl("praha", { start: "2026-11-01T00:00:00Z" })).toBe(
+    "http://api/stations/praha/series.csv?start=2026-11-01T00%3A00%3A00Z",
+  );
+});
