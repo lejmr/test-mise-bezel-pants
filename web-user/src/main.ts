@@ -1,17 +1,21 @@
 import "@wx/ui/style.css";
 import { ApiError, dataClient } from "@wx/client";
+import { layout } from "@wx/ui";
 import { keepFresh } from "./refresh.ts";
 import { parseRoute, startOf } from "./route.ts";
 import { failure, stationList, stationPage } from "./views.ts";
 
 const api = dataClient(import.meta.env.VITE_DATA_API ?? "http://127.0.0.1:8001");
 const app = document.querySelector<HTMLElement>("#app")!;
+const show = (body: string) => {
+  app.innerHTML = layout("Počasí", [["#/", "Stanice"]], body);
+};
 
 async function render(): Promise<void> {
   const route = parseRoute(location.hash);
   try {
     if (route.page === "stations") {
-      app.innerHTML = stationList(await api.stations());
+      show(stationList(await api.stations()));
       return;
     }
     const [station, points, latest, quality] = await Promise.all([
@@ -26,9 +30,9 @@ async function render(): Promise<void> {
         .catch((e: unknown) => (e instanceof ApiError && e.status === 404 ? null : Promise.reject(e))),
       api.quality(route.id),
     ]);
-    app.innerHTML = stationPage(station, points, latest, route.step, quality, route.days);
+    show(stationPage(station, points, latest, route.step, quality, route.days));
   } catch (error) {
-    app.innerHTML = failure(String(error));
+    show(failure(String(error)));
   }
 }
 
