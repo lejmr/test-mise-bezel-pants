@@ -53,6 +53,7 @@ wxconfig = ["wxconfig/**", "@group:hocon-py"]
 wxtransform = ["wxtransform/**", "@group:wxcalc", "@group:wxmodel", "@group:wxunits"]
 wxdb = ["wxdb/**", "@group:wxmodel", "@group:wxconfig"]
 ingest-api = ["ingest-api/**", "@group:fastapi", "@group:wxconfig", "@group:wxdb", "@group:wxmodel"]
+data-api = ["data-api/**", "@group:fastapi", "@group:wxconfig", "@group:wxdb", "@group:wxmodel", "@group:wxtransform"]
 
 [tools]
 zig = "0.17.1"
