@@ -31,7 +31,7 @@ def zig_member(version="0.17.1"):
     files(name="sources", sources=["**/*", "!BUILD"])
     common = dict(
         execution_dependencies=[":sources", f"//tools:zig-{version}"],
-        tools=["mkdir", "tar", "ln", "rm"],
+        tools=["mkdir", "tar", "ln", "rm", "sh"],  # sh: hocon's build.zig runs the CLI through it
         extra_env_vars=["HOME", "XDG_CACHE_HOME"],
         timeout=900,
     )

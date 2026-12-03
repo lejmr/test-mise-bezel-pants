@@ -10,6 +10,10 @@ test {
     _ = @import("Config.zig");
     _ = @import("Include.zig");
     _ = @import("stringify.zig");
+    _ = @import("units/parse.zig");
+    _ = @import("units/Duration.zig");
+    _ = @import("units/Period.zig");
+    _ = @import("units/Size.zig");
 }
 
 // Export functionality to users
@@ -28,6 +32,10 @@ pub const ParseFromValueError = config.ConvertError;
 pub const stringify = @import("stringify.zig").stringify;
 pub const stringifyAlloc = @import("stringify.zig").stringifyAlloc;
 pub const StringifyOptions = @import("stringify.zig").Options;
+pub const writeKey = @import("stringify.zig").writeKey;
+pub const Duration = @import("units/Duration.zig");
+pub const Period = @import("units/Period.zig");
+pub const Size = @import("units/Size.zig");
 
 // ---------------------------------------------------------------------------
 // Tests of the public surface: called the way a user calls it, through the
@@ -204,6 +212,66 @@ test "file.defaults.conf from stringify, prod.conf on top of it" {
     }, parsed.value);
 }
 
+// Durations, periods and sizes (round 2) the way a program has them: its
+// defaults written with `stringify`, an environment that says what differs in
+// any unit it likes, read back from disk into the same struct. A unit there is
+// none of fails with the place it is written, in the file it is written in.
+// java ✓ (getDuration, getPeriod, getBytes of prod.conf give the same values;
+// java's error is a BadValue at defaults.conf: 2) · pyhocon – · spec ✓
+test "file.durations, periods and sizes from files" {
+    const Cache = struct {
+        ttl: hocon.Duration = .of(30, .s),
+        retention: hocon.Period = .of(3, .mo),
+        size: hocon.Size = .of(512, .MiB),
+        sweeps: []const hocon.Duration = &.{ .of(1, .h), .of(1500, .ms) },
+    };
+    const defaults = try hocon.stringifyAlloc(testing.allocator, Cache{}, .{});
+    defer testing.allocator.free(defaults);
+    try testing.expectEqualStrings(
+        \\ttl = 30s
+        \\retention = 3mo
+        \\size = 512MiB
+        \\sweeps = [1h, 1500ms]
+        \\
+    , defaults);
+
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
+    try tmp.dir.writeFile(testing.io, .{ .sub_path = "defaults.conf", .data = defaults });
+    try tmp.dir.writeFile(testing.io, .{ .sub_path = "prod.conf", .data =
+        \\include "defaults.conf"
+        \\ttl = 2 minutes
+        \\retention = 14
+        \\size = "1.5 GiB"
+        \\sweeps += 90
+        \\
+    });
+    const path = try std.fmt.allocPrint(testing.allocator, ".zig-cache/tmp/{s}/prod.conf", .{tmp.sub_path});
+    defer testing.allocator.free(path);
+
+    const parsed = try hocon.parseFromFile(Cache, testing.allocator, testing.io, path, .{});
+    defer parsed.deinit();
+    try testing.expectEqualDeep(Cache{
+        .ttl = .of(120, .s),
+        .retention = .of(2, .weeks),
+        .size = .of(1536, .MiB),
+        .sweeps = &.{ .of(1, .h), .of(1500, .ms), .of(90, .ms) },
+    }, parsed.value);
+    try testing.expectEqual(120_000, parsed.value.ttl.whole(.ms));
+    try testing.expectEqual(1.5, parsed.value.size.as(.GiB));
+
+    // A typo in the included file: the error points there, not at prod.conf.
+    try tmp.dir.writeFile(testing.io, .{ .sub_path = "defaults.conf", .data = "ttl = 30s\nsweeps = [1h, 1500 MS]\n" });
+    var diag: hocon.Diagnostics = .{};
+    defer diag.deinit(testing.allocator);
+    try testing.expectError(error.UnknownUnit, hocon.parseFromFile(Cache, testing.allocator, testing.io, path, .{ .diagnostics = &diag }));
+    const loc = diag.location.?;
+    try testing.expect(std.mem.endsWith(u8, loc.path, "defaults.conf"));
+    try testing.expectEqual(2, loc.line);
+    try testing.expectEqual(15, loc.column);
+    try testing.expectEqualStrings("sweeps = [1h, 1500 MS]", loc.source_line);
+}
+
 // ---------------------------------------------------------------------------
 // The environment (#11) is the caller's to give: `ParseOptions.env`. The
 // library never reads the process on its own, so these tests build their own
@@ -325,7 +393,8 @@ test "env.keep, a ref found with the scope keeps the fallback to the path as wri
 // again with the variables of where it runs, the file of the CLI test
 // (build.zig, tests/cli-compact) is what reading it there right away gives —
 // with every variable set, and with only the required `HOST`.
-// java ✓ (both files, same JSON) · pyhocon ⚠️ no `[]` · spec ✓
+// java ✓ (both files, same JSON; ⚠️ fails on the original with only `HOST`,
+// lightbend/config#863) · pyhocon ⚠️ no `[]` · spec ✓
 test "env.keep, stringify, read with the variables is reading now" {
     var arena = std.heap.ArenaAllocator.init(testing.allocator);
     defer arena.deinit();
@@ -340,6 +409,7 @@ test "env.keep, stringify, read with the variables is reading now" {
     try all.put("PORT", "9090");
     try all.put("L_0", "alpha");
     try all.put("L_1", "beta");
+    try all.put("DB_TIMEOUT", "5");
     var host: std.process.Environ.Map = .init(gpa);
     try host.put("HOST", "wombat.example");
 
@@ -400,8 +470,13 @@ test "env.keep is written as a file that resolves the same later" {
         .ok("url = \"http://\"${HOST}\":\"${port}\nport = 80", "url = \"http://\"${HOST}\":\"80\nport = 80\n"),
         .ok("hosts = [localhost]\nhosts = ${?L[]}", "hosts = [localhost]\nhosts = ${?L[]}\n"),
         .ok("l = [1]\nl += ${?X}", "l = [1, ${?X}]\n"),
+        .ok("hosts = ${?L[]}\nhosts += spare", "hosts = ${?L[]}\nhosts += spare\n"),
         .ok("o { p = 1 }\no = ${?O}\no { q = 2 }", "o {\n  p = 1\n}\no = ${?O}\no {\n  q = 2\n}\n"),
         .ok("m = the ${w} sleeps ${?X}\nw = wombat", "m = \"the wombat sleeps \"${?X}\nw = wombat\n"),
+        // A field that waits is no element: the list and the object join later.
+        .ok("l = [1] { 0 = ${?X} }", "l = [1]{\n  \"0\" = ${?X}\n}\n"),
+        .ok("l = [] { 0 { m = moody }, 0 = ${?O} } [2]", "l = []{\n  \"0\" {\n    m = moody\n  }\n  \"0\" = ${?O}\n}[2]\n"),
+        .ok("l = [] { 0 = tea, 1 = ${?X} }", "l = []{\n  \"0\" = tea\n  \"1\" = ${?X}\n}\n"),
     }, .{ .dump = dumpCompacted });
 
     // The first row, read back: the variable when it is set, the default when not.
@@ -499,11 +574,33 @@ test "parsed.an array root parses into a slice" {
     try testing.expectEqualSlices(u32, &.{ 4, 8, 15, 16, 23, 42 }, parsed.value);
 }
 
+// unchanged-from-json/027 · java ✓ · pyhocon ⚠️ (keeps the escape as text) ·
+// spec ✓ — a surrogate on its own goes out as it came in, in a value and in a
+// key; std.json alone would write its WTF-8 bytes as a list of numbers.
+test "json.a surrogate on its own is written as it was read" {
+    const parsed = try hocon.parseFromSlice(hocon.Value, testing.allocator, "\"\\ud83d\" = \"half a \\ud83d\"", .{});
+    defer parsed.deinit();
+    const json = try std.json.Stringify.valueAlloc(testing.allocator, parsed.value, .{});
+    defer testing.allocator.free(json);
+    try testing.expectEqualStrings("{\"\\ud83d\":\"half a \\ud83d\"}", json);
+}
+
 // Resolution runs inside the parse, so a substitution with nothing behind it is
 // refused there — Stringify allows no error of its own, printing is too late.
 test "json.an unresolved substitution is an error" {
     try testing.expectError(error.Unresolved, hocon.parseFromSlice(hocon.Value, testing.allocator, "a = ${b}", .{}));
     try testing.expectError(error.Unresolved, hocon.parseFromSlice(hocon.Value, testing.allocator, "a { b = [1, ${c}] }", .{}));
+}
+
+// Zig only (java – · pyhocon – · spec –) — a tree std.json cannot write,
+// deeper than its 256 open lists and objects, is an error, not a panic; the
+// parser takes up to 500.
+test "json.deeper than std.json writes is an error" {
+    const parsed = try hocon.parseFromSlice(hocon.Value, testing.allocator, "a = " ++ "[" ** 300 ++ "]" ** 300, .{});
+    defer parsed.deinit();
+    var out: std.Io.Writer.Allocating = .init(testing.allocator);
+    defer out.deinit();
+    try testing.expectError(error.WriteFailed, std.json.Stringify.value(parsed.value, .{}, &out.writer));
 }
 
 // ---------------------------------------------------------------------------
@@ -538,7 +635,7 @@ fn expectCarets(rows: []const [:0]const u8) !void {
 /// Takes the caret line out of `row`, parses what is left, and puts a caret line
 /// back where the diagnostic says — so a correct parse renders the row unchanged.
 fn dumpCaret(gpa: std.mem.Allocator, row: [:0]const u8) anyerror![]u8 {
-    return caretOf(gpa, row, .none);
+    return caretOf(hocon.Value, gpa, row, .none);
 }
 
 /// The same, with `PORT` and `HOSTS_0` set in the environment.
@@ -546,20 +643,30 @@ fn dumpCaretEnv(gpa: std.mem.Allocator, row: [:0]const u8) anyerror![]u8 {
     var map: std.process.Environ.Map = .init(gpa);
     try map.put("PORT", "8080");
     try map.put("HOSTS_0", "alpha");
-    return caretOf(gpa, row, .{ .map = &map });
+    return caretOf(hocon.Value, gpa, row, .{ .map = &map });
 }
 
 /// The same, with the environment left for later (`.keep`).
 fn dumpCaretKept(gpa: std.mem.Allocator, row: [:0]const u8) anyerror![]u8 {
-    return caretOf(gpa, row, .keep);
+    return caretOf(hocon.Value, gpa, row, .keep);
 }
 
-fn caretOf(gpa: std.mem.Allocator, row: [:0]const u8, env: hocon.Value.Env) anyerror![]u8 {
+/// Read into a struct with a field of each type in the units format, `TIMEOUT`
+/// set in the environment.
+fn dumpCaretUnits(gpa: std.mem.Allocator, row: [:0]const u8) anyerror![]u8 {
+    var map: std.process.Environ.Map = .init(gpa);
+    try map.put("TIMEOUT", "a fortnight");
+    const T = struct { t: ?hocon.Duration = null, p: ?hocon.Period = null, s: ?hocon.Size = null };
+    return caretOf(T, gpa, row, .{ .map = &map });
+}
+
+/// `T` is what the row is read into; `hocon.Value` stops at the tree.
+fn caretOf(comptime T: type, gpa: std.mem.Allocator, row: [:0]const u8, env: hocon.Value.Env) anyerror![]u8 {
     const src = try withoutCaret(gpa, row);
 
     var diag: hocon.Diagnostics = .{};
     const options: hocon.ParseOptions = .{ .diagnostics = &diag, .env = env };
-    const err = if (hocon.parseFromSliceLeaky(hocon.Value, gpa, src, options)) |_|
+    const err = if (hocon.parseFromSliceLeaky(T, gpa, src, options)) |_|
         return error.ParsedWithoutError
     else |e|
         e;
@@ -599,6 +706,8 @@ fn drawCaret(gpa: std.mem.Allocator, src: []const u8, err: anyerror, diag: hocon
             try out.writer.writeByte('\n');
             try out.writer.splatByteAll(' ', loc.column - 1);
             try out.writer.print("^ {t}", .{err});
+            if (diag.key_path.len > 0) try out.writer.print(" at {s}", .{diag.key_path});
+            if (diag.expected.len > 0) try out.writer.print(": expected {s}", .{diag.expected});
         }
     }
     if (loc.line >= n) try out.writer.print("\n(past the last line: {d}:{d} {t})", .{ loc.line, loc.column, err });
@@ -800,6 +909,72 @@ test "diagnostics.BadNumber" {
         \\        ^ BadNumber
         ,
     });
+}
+
+// A `+` outside the exponent of a number, in a value, a key or a path: the word
+// it is in. java ✓ (Parse error, same line) · pyhocon ✓ on the first two rows,
+// the third is Unresolved there · spec ✓
+test "diagnostics.BadNumber a + that is no exponent" {
+    try expectCarets(&.{
+        \\a = tea 1e+5.x
+        \\        ^ BadNumber
+        ,
+        \\a { 1e+5.5 = 1 }
+        \\    ^ BadNumber
+        ,
+        \\a = ${1e+5.x}
+        \\      ^ BadNumber
+        ,
+    });
+}
+
+// Nested past `max_depth` (500), the bracket, block or key where it went too
+// deep, or the substitution that brought in what is; chained past it, the
+// substitution or the layer the resolver gave up at.
+// java ⚠️ resolves them all · pyhocon ⚠️ RecursionError, no line · spec –
+test "diagnostics.TooDeep" {
+    try expectCarets(&.{
+        "a = " ++ "[" ** 600 ++ "]" ** 600 ++ "\n" ++ " " ** 503 ++ "^ TooDeep",
+        "a" ++ ".a" ** 600 ++ " = 1\n^ TooDeep",
+        "a = [[ {}, " ++ "{ b " ** 498 ++ "{}" ++ "}" ** 498 ++ " ]]\n" ++ " " ** 1999 ++ "^ TooDeep",
+        // What a substitution brings in nests where it lands: `y` is 600 deep.
+        "z" ++ ".a" ** 299 ++ " = tea\ny" ++ ".a" ** 299 ++ " = ${z}\n" ++ " " ** 602 ++ "^ TooDeep",
+    });
+
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    const gpa = arena.allocator();
+    // `a0 = ${a1}` … `a600 = 1`: the 501st link is one too many.
+    var chain: std.ArrayList(u8) = .empty;
+    for (0..600) |i| {
+        try chain.print(gpa, "a{d} = ${{a{d}}}\n", .{ i, i + 1 });
+        if (i == 500) try chain.appendSlice(gpa, "       ^ TooDeep\n");
+    }
+    try chain.appendSlice(gpa, "a600 = 1");
+    const row = try chain.toOwnedSliceSentinel(gpa, 0);
+    try testing.expectEqualStrings(row, try dumpCaret(gpa, row));
+
+    // `x0 = [${x1}]` … `x600 = 1`: every link a list deeper, and `${x499}`
+    // brings in the 501st.
+    var lists: std.ArrayList(u8) = .empty;
+    for (0..600) |i| {
+        try lists.print(gpa, "x{d} = [${{x{d}}}]\n", .{ i, i + 1 });
+        if (i == 498) try lists.appendSlice(gpa, "        ^ TooDeep\n");
+    }
+    try lists.appendSlice(gpa, "x600 = 1");
+    const nested = try lists.toOwnedSliceSentinel(gpa, 0);
+    try testing.expectEqualStrings(nested, try dumpCaret(gpa, nested));
+
+    // A key written 600 times over itself: resolved from the top, the 500th
+    // layer down is too deep.
+    var layers: std.ArrayList(u8) = .empty;
+    try layers.appendSlice(gpa, "a = sleepy");
+    for (0..600) |i| {
+        try layers.appendSlice(gpa, "\na = ${a} wombat");
+        if (i == 99) try layers.appendSlice(gpa, "\n    ^ TooDeep");
+    }
+    const stacked = try layers.toOwnedSliceSentinel(gpa, 0);
+    try testing.expectEqualStrings(stacked, try dumpCaret(gpa, stacked));
 }
 
 // A comma no element claims (#6) points at that comma.
@@ -1008,6 +1183,61 @@ test "diagnostics.env = .keep fails where the document decides" {
     var cases: [rows.len]table.Case = undefined;
     for (&cases, rows) |*c, row| c.* = .ok(row, row);
     try table.expectAll(&cases, .{ .dump = dumpCaretKept });
+}
+
+// Text that is no duration, period or size (`t`, `p`, `s` here): the caret is
+// on where the text starts, inside the quotes or not. Text joined from parts
+// starts at the first one, a `${…}` included; the value of a substitution alone
+// is where it is written, and a variable's where its `${` is. The caret line
+// names the field and what it wanted, as every conversion error does (R2-6).
+// java ✓ (BadValue, same line; for the joined row the lines its parts come
+// from, `1-2`) · pyhocon – (no getters) · spec ✓
+test "diagnostics.text in units that says no unit" {
+    const rows = [_][:0]const u8{
+        \\t = 10 MS
+        \\    ^ UnknownUnit at t: expected duration
+        ,
+        \\t = 1s
+        \\p = 3 h
+        \\    ^ UnknownUnit at p: expected period
+        ,
+        \\t = " 10 MS "
+        \\    ^ UnknownUnit at t: expected duration
+        ,
+        \\p = 1.5 mo
+        \\    ^ InvalidCharacter at p: expected period
+        ,
+        \\s = 1 ZB
+        \\    ^ Overflow at s: expected size
+        ,
+        \\x = 10
+        \\t = ${x} MS
+        \\    ^ UnknownUnit at t: expected duration
+        ,
+        \\x = 10 MS
+        \\    ^ UnknownUnit at t: expected duration
+        \\t = ${x}
+        ,
+        // What is left once the optional ones are gone starts at a gap: the
+        // text starts after it.
+        \\t = ${?nope} ${?nope2} 10 MS
+        \\                       ^ UnknownUnit at t: expected duration
+        ,
+        \\x = 10
+        \\t = ${?nope} ${x} MS
+        \\             ^ UnknownUnit at t: expected duration
+        ,
+        \\x = 10
+        \\t = ${?a}  ${?b}  ${x}MS
+        \\                  ^ UnknownUnit at t: expected duration
+        ,
+        \\t = ${TIMEOUT}
+        \\    ^ InvalidCharacter at t: expected duration
+        ,
+    };
+    var cases: [rows.len]table.Case = undefined;
+    for (&cases, rows) |*c, row| c.* = .ok(row, row);
+    try table.expectAll(&cases, .{ .dump = dumpCaretUnits });
 }
 
 // A self-reference with nothing below it is undefined, as if it named a missing
@@ -1233,6 +1463,24 @@ test "diagnostics.UnsupportedConcatenation text then an object" {
     });
 }
 
+// A list next to an object with no numeric key, or a list that the object after
+// it no longer fits once an earlier one made it longer: the object is the part.
+// java ✓ (WrongType, line 1) · pyhocon ✓ line (WrongType on every list and
+// object) · spec ✓
+test "diagnostics.UnsupportedConcatenation a list and an object" {
+    try expectCarets(&.{
+        \\a = [1] { b = 1 }
+        \\        ^ UnsupportedConcatenation
+        ,
+        \\a = { b = 1 } [1]
+        \\              ^ UnsupportedConcatenation
+        ,
+        \\a = [0] { "0" : 1, x : 2 } { y : 3 }
+        \\                           ^ UnsupportedConcatenation
+        ,
+    });
+}
+
 // A misfit only the resolver sees is the same part that load would blame: the
 // first one that does not fit onto what came before it. A `${?x}` with nothing
 // behind it is gone by then, so it is never the one.
@@ -1260,8 +1508,9 @@ test "diagnostics.UnsupportedConcatenation found by the resolver" {
 }
 
 // The rendered line is the source line as written — indentation kept, a CRLF
-// ending gone, the caret indented by code points — except that a tab or a stray
-// `\r` prints as one space, or the caret would not line up under it.
+// ending gone, the caret indented by code points — except that a tab, a stray
+// `\r` or another control character prints as one space, or the caret would not
+// line up under it.
 test "diagnostics.render keeps the line as written" {
     const cases = [_]struct { src: [:0]const u8, err: anyerror = error.UnsupportedConcatenation, want: []const u8 }{
         .{ .src = "name = grumpy wombat\r\n  port = 80 [1]\r\n", .want = "2:13: error: UnsupportedConcatenation\n  port = 80 [1]\n            ^\n" },
@@ -1270,6 +1519,8 @@ test "diagnostics.render keeps the line as written" {
         // Only `\n` starts a line, so a lone `\r` keeps the line together — and
         // since it is whitespace (#6), `1\rb` is one value and the `=` is what fails.
         .{ .src = "a = 1\rb = }", .err = error.UnexpectedToken, .want = "1:9: error: UnexpectedToken\na = 1 b = }\n        ^\n" },
+        // Nor does any other control character reach the terminal: ESC c resets it.
+        .{ .src = "a = x\x1bcy, b = ${nope}", .err = error.Unresolved, .want = "1:15: error: Unresolved\na = x cy, b = ${nope}\n              ^\n" },
     };
     for (cases) |c| {
         var diag: hocon.Diagnostics = .{};
@@ -1282,19 +1533,201 @@ test "diagnostics.render keeps the line as written" {
     }
 }
 
-// A conversion error is kept too, but without a place: the document was fine,
-// the type did not fit it. It renders as the first line alone.
-test "diagnostics.a conversion error has no position" {
-    var diag: hocon.Diagnostics = .{};
-    const T = struct { a: u8 };
-    try testing.expectError(error.MissingField, hocon.parseFromSlice(T, testing.allocator, "b = the cat sat on the keyboard", .{ .diagnostics = &diag }));
-    try testing.expectEqual(error.MissingField, diag.err.?);
-    try testing.expectEqual(null, diag.location);
+// A conversion error says which value did not fit and what the type wanted
+// there, and points at the value where the file still says where it was
+// written: a scalar read as it stands, the first element of a list, the first
+// key of an object, in the file it came from. An index goes after its list.
+// java ✓ names the same path and line (`db.pool has type STRING rather than
+// NUMBER`) · pyhocon ✓ the path · spec — says nothing about errors. The
+// column is ours, as for the parse errors above.
+fn expectTypeCarets(comptime T: type, comptime env: hocon.Value.Env, rows: []const [:0]const u8) !void {
+    const cases = try testing.allocator.alloc(table.Case, rows.len);
+    defer testing.allocator.free(cases);
+    for (cases, rows) |*c, row| c.* = .ok(row, row);
+    try table.expectAll(cases, .{ .dump = struct {
+        fn dump(gpa: std.mem.Allocator, row: [:0]const u8) anyerror![]u8 {
+            const src = try withoutCaret(gpa, row);
+            var diag: hocon.Diagnostics = .{};
+            const err = if (hocon.parseFromSliceLeaky(T, gpa, src, .{ .diagnostics = &diag, .env = env })) |_|
+                return error.ParsedWithoutError
+            else |e|
+                e;
+            return drawCaret(gpa, src, err, diag);
+        }
+    }.dump });
+}
 
+test "diagnostics.conversion" {
+    const Level = enum { debug, info };
+    const T = struct {
+        name: []const u8 = "grumpy wombat",
+        db: struct { pool: u8 = 4, hosts: []const []const u8 = &.{} } = .{},
+        ports: []const u16 = &.{},
+        level: Level = .info,
+        tls: ?struct { on: bool } = null,
+        mode: union(enum) { quiet: void, loud: u8 } = .quiet,
+        size: enum(u8) { small, big, _ } = .small,
+    };
+    try expectTypeCarets(T, .none, &.{
+        \\db { pool = eight }
+        \\            ^ InvalidCharacter at db.pool: expected u8
+        ,
+        \\db.pool = 300
+        \\          ^ Overflow at db.pool: expected u8
+        ,
+        // The second element is the one, and a quoted string is where its
+        // quote is.
+        \\ports = [80, "the owl"]
+        \\             ^ InvalidCharacter at ports[1]: expected u16
+        ,
+        \\name = "x"
+        \\level = "loud"
+        \\        ^ TypeMismatch at level: expected one of debug, info
+        ,
+        // A list where a string goes: its first element.
+        \\name = [the cat, sat]
+        \\        ^ TypeMismatch at name: expected string
+        ,
+        // An object where a number goes: its first key.
+        \\db { pool { size = 8 } }
+        \\            ^ TypeMismatch at db.pool: expected u8
+        ,
+        \\db.hosts = [alpha, [beta]]
+        \\                    ^ TypeMismatch at db.hosts[1]: expected string
+        ,
+        // Through a substitution, the value is where it was written.
+        \\eight = eight
+        \\        ^ InvalidCharacter at db.pool: expected u8
+        \\db.pool = ${eight}
+        ,
+        \\tls { on = maybe }
+        \\           ^ TypeMismatch at tls.on: expected bool
+        ,
+        // A tagged union is an object with one of its names as the one key,
+        // and a `void` payload is `{}`; a non-exhaustive enum takes a number
+        // too. Both are Zig's own: java and pyhocon have neither.
+        \\mode = quiet
+        \\       ^ TypeMismatch at mode: expected object with one of quiet, loud
+        ,
+        \\mode { quiet = 1 }
+        \\               ^ TypeMismatch at mode.quiet: expected empty object
+        ,
+        \\mode { loud = very }
+        \\              ^ InvalidCharacter at mode.loud: expected u8
+        ,
+        \\size = huge
+        \\       ^ InvalidCharacter at size: expected one of small, big or a number
+    });
+}
+
+// What `.keep` left waiting for the environment cannot go into a string, and
+// it is where its `${` is: alone, in a concatenation (where that starts), as
+// the last of a key set twice, or deep in a `Value` field. java — the oracle
+// reads no typed value (its `ConfigException.NotResolved` names the path) ·
+// pyhocon — resolves while it parses · spec — says nothing about errors.
+test "diagnostics.conversion of a value that waits for the environment" {
+    const T = struct { a: []const u8 = "", b: []const u8 = "", c: []const []const u8 = &.{}, d: ?hocon.Value = null };
+    try expectTypeCarets(T, .keep, &.{
+        \\a = fine
+        \\b = ${NOT_YET}
+        \\    ^ Unresolved at b
+        ,
+        \\b = the ${NOT_YET} owl
+        \\    ^ Unresolved at b
+        ,
+        \\b = fine
+        \\b = ${?NOT_YET}
+        \\    ^ Unresolved at b
+        ,
+        \\c = [fine, ${NOT_YET}]
+        \\           ^ Unresolved at c[1]
+        ,
+        \\d { fine = 1, later = ${NOT_YET} }
+        \\                      ^ Unresolved at d
+        ,
+        \\d = [fine, [also fine, ${NOT_YET}]]
+        \\                       ^ Unresolved at d
+    });
+}
+
+// An object with numeric keys read as a list (R2-1): the path has the index
+// in the list the keys make, `ports[1]` for the second key in order, here `5`;
+// the caret is on the value itself, so it is plain which one. An object with
+// no numeric key is no list, and is where its first key is. A `Duration` in
+// a list is a field like any other.
+// java ✓ the list is numbered the same way (its error names only `ports`) ·
+// pyhocon – no typed getters · spec ✓ numerically-indexed objects
+test "diagnostics.conversion of an object with numeric keys" {
+    const T = struct { ports: []const u16 = &.{}, pair: [2]u8 = .{ 0, 0 }, ttls: []const hocon.Duration = &.{} };
+    try expectTypeCarets(T, .none, &.{
+        \\ports { 0 = 80, 5 = "the owl" }
+        \\                    ^ InvalidCharacter at ports[1]: expected u16
+        ,
+        \\pair { 1 = 2, 0 = x }
+        \\                  ^ InvalidCharacter at pair[0]: expected u8
+        ,
+        \\ports { a = 1 }
+        \\        ^ TypeMismatch at ports: expected list
+        ,
+        \\ttls { 0 = 1s, 1 = 3 fortnights }
+        \\                   ^ UnknownUnit at ttls[1]: expected duration
+    });
+}
+
+// Without a place to point at, the first line alone, path and all: a missing
+// field has no value, and an empty list has nothing in it to point at. The
+// root has no path.
+test "diagnostics.conversion without a position" {
+    const T = struct { a: u8, b: struct { c: []const u8 } = .{ .c = "" }, d: [2]u16 = .{ 0, 0 } };
+    const cases = [_]struct { src: [:0]const u8, err: anyerror, want: []const u8 }{
+        .{ .src = "b = the cat sat on the keyboard", .err = error.MissingField, .want = "error: MissingField at a\n" },
+        .{ .src = "a = 1\nb { }", .err = error.MissingField, .want = "error: MissingField at b.c\n" },
+        .{ .src = "a = 1\nd = []", .err = error.TypeMismatch, .want = "error: TypeMismatch at d: expected list of 2\n" },
+        .{ .src = "[]", .err = error.TypeMismatch, .want = "error: TypeMismatch: expected object\n" },
+        .{ .src = "a = 1\n\"weird.key\" = 2\nb { c = [] }", .err = error.TypeMismatch, .want = "error: TypeMismatch at b.c: expected string\n" },
+    };
+    for (cases) |c| {
+        var diag: hocon.Diagnostics = .{};
+        defer diag.deinit(testing.allocator);
+        try testing.expectError(c.err, hocon.parseFromSlice(T, testing.allocator, c.src, .{ .diagnostics = &diag }));
+        try testing.expectEqual(null, diag.location);
+        var out: std.Io.Writer.Allocating = .init(testing.allocator);
+        defer out.deinit();
+        try diag.render(&out.writer);
+        try testing.expectEqualStrings(c.want, out.written());
+    }
+}
+
+// A key that a path has to quote is quoted in it, so the path can be pasted
+// into `parsePath` (or `hocon get`) as it is.
+test "diagnostics.conversion quotes a key that needs it" {
+    const T = struct { @"db.main": struct { pool: u8 } };
+    var diag: hocon.Diagnostics = .{};
+    defer diag.deinit(testing.allocator);
+    try testing.expectError(error.InvalidCharacter, hocon.parseFromSlice(T, testing.allocator, "\"db.main\".pool = x", .{ .diagnostics = &diag }));
+    try testing.expectEqualStrings("\"db.main\".pool", diag.key_path);
+}
+
+// The place and the path are copies, so they outlive the arena of a failed
+// parse, and `deinit` gives them back: this is `testing.allocator`.
+test "diagnostics.conversion in an included file" {
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
+    try tmp.dir.writeFile(testing.io, .{ .sub_path = "pool.conf", .data = "pool = eight\n" });
+    try tmp.dir.writeFile(testing.io, .{ .sub_path = "app.conf", .data = "name = grumpy wombat\ndb { include \"pool.conf\" }\n" });
+    const path = try std.fmt.allocPrint(testing.allocator, ".zig-cache/tmp/{s}/app.conf", .{tmp.sub_path});
+    defer testing.allocator.free(path);
+
+    var diag: hocon.Diagnostics = .{};
+    defer diag.deinit(testing.allocator);
+    const T = struct { name: []const u8, db: struct { pool: u8 } };
+    try testing.expectError(error.InvalidCharacter, hocon.parseFromFile(T, testing.allocator, testing.io, path, .{ .diagnostics = &diag }));
     var out: std.Io.Writer.Allocating = .init(testing.allocator);
     defer out.deinit();
     try diag.render(&out.writer);
-    try testing.expectEqualStrings("error: MissingField\n", out.written());
+    const want = try std.fmt.allocPrint(testing.allocator, ".zig-cache/tmp/{s}/pool.conf:1:8: error: InvalidCharacter at db.pool: expected u8\npool = eight\n       ^\n", .{tmp.sub_path});
+    defer testing.allocator.free(want);
+    try testing.expectEqualStrings(want, out.written());
 }
 
 // Out of memory has no position either. Every allocation the parse makes is
