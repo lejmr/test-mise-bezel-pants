@@ -1,0 +1,8 @@
+[tools]
+zig = "0.16.0"
+
+[tasks]
+format.extends = "zig-format"
+build.extends = "zig-build"
+test.extends = "zig-test"
+validate.extends = "zig-validate"

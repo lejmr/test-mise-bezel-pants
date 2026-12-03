@@ -4,6 +4,29 @@ monorepo_root = true
 [monorepo]
 config_roots = ["*"]
 
+# members without a manifest mise reads (uv, node): the Zig ones
+[monorepo.projects."custom:hocon"]
+root = "hocon"
+
+[settings]
+# for task_config.cascade and input_groups
+experimental = true
+
+[settings.task]
+# compare sources by content: tests rewrite tracked files (fastapi/log.txt), zig build leaves unchanged outputs alone
+source_freshness_hash_contents = true
+
+# Task sources as groups the members' templates name: `root` (every root file is a global input), `ignored` (what the
+# tools write into a member's tree) and one group per member directory, its tree and the groups of the members it uses
+# (the graph's edges; mise expands groups recursively), so a change upstream keeps a dependent stale until it runs
+[task_config]
+cascade = true
+
+[task_config.input_groups]
+root = ["*"]
+ignored = ["!**/.zig-cache/**", "!**/zig-out/**", "!**/__pycache__/**", "!**/.ruff_cache/**", "!**/.pdm-build/**", "!**/build/**", "!**/*.egg-info/**", "!**/dist/**", "!**/node_modules/**"]
+hocon = ["hocon/**"]
+
 [tools]
 zig = "0.17.1"
 uv = "0.13.10"
