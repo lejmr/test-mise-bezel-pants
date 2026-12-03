@@ -246,7 +246,7 @@ pub const Parser = struct {
             const part: Node = switch (self.t.peek().tag) {
                 .string, .quoted_string, .multiline_string => blk: {
                     const text = try self.parseText();
-                    try checkNumbers(text, number.checkNumber, &self.err_offset);
+                    try checkNumbers(text, number.checkPlus, &self.err_offset);
                     break :blk text;
                 },
                 // `[1] {"0" : 2}` is a list once the object is converted, so
@@ -516,7 +516,9 @@ pub const Parser = struct {
                     break :blk null;
                 },
                 .comma => blk: {
-                    if (!comma_allowed) return self.fail(token.loc.start);
+                    // The braced root is no field and no element, so not even
+                    // one comma may follow it: `{a = 1},`.
+                    if (!comma_allowed or braced_root) return self.fail(token.loc.start);
                     comma_allowed = false;
                     _ = self.t.next();
                     break :blk null;
@@ -597,10 +599,9 @@ fn prepareMemberNode(gpa: std.mem.Allocator, key: Node, kind: Node.NodeKind, val
     return return_node.?;
 }
 
-/// Applies `check` to every unquoted word of a text: `number.checkNumber` to
-/// a value, `number.checkPlus` to a key or a `${…}` path. There a dot separates
-/// elements, so `1.2.3 = x` and `${-.33}` are paths where `a = 1.2.3` is not a
-/// number; only the rule for `+` is the same everywhere.
+/// Applies `check` to every unquoted word of a text: `number.checkPlus` to a
+/// value, a key or a `${…}` path alike, since a word that is no number is text
+/// and only the rule for `+` is left; `stringify` passes a stricter one.
 ///
 /// A run of unquoted words is one part, but its words are exactly the tokens it
 /// was made of, separated by whitespace — so this sees what the tokenizer saw.
@@ -910,23 +911,27 @@ test "commas.separate, and only once" {
     });
 }
 
-// java ✓ · pyhocon ⚠️ (rejects `1e+5.x` but also `1e+5x`, reads `-1e+5.5` as
-// "-1e5.5") · spec ✓ — `+` is reserved in text and stands only in the exponent
-// of a number, so a run of number characters with a `+` in it has to be a
-// number. In a key and a `${…}` path too, where the rest of the number rules
-// do not hold:
-//   'a = 1e+5.x' -> java Parse error      'a = 1e5.x' -> java {"a":"1e5.x"}
-//   'a = 1e+5x'  -> java {"a":"1e+5x"}    '1e+5 = 1'  -> java {"1e+5":1}
+// java ⚠️ (rejects `1e+5.x`: Parse error) · pyhocon ⚠️ (rejects `1e+5.x` but
+// also `1e+5x`) · spec ✓ — `+` is reserved in text and stands only in the
+// exponent of a number, so it has to be inside the number JSON reads at the
+// start of the word, and what follows that number is text, as `10.0bar` is.
+// In a key and a `${…}` path too. Until 2026-10-25 the whole run of number
+// characters had to be a number, and `1e+5.x` was an error:
+//   'a = 1e+5.x'  -> "1e+5.x"        '1e+5.5 = 1' -> {"1e+5":{"5":1}}
+//   'a = 1e+5e+5' -> BadNumber, the second + is after the number
 test "numbers.a + belongs to a number" {
     try expectAll(&.{
-        .bad("a = 1e+5.x"),
-        .bad("a = -1e+5.5"),
         .bad("a = [1e+5e+5]"),
-        .bad("a = tea 1e+5.x"),
-        .bad("1e+5.5 = 1"),
-        .bad("a { 1e+5.x = 1 }"),
-        .bad("a = ${1e+5.x}"),
+        .bad("a = tea 1e+5e+5"),
+        .bad("1e+5e+5 = 1"),
+        .bad("a { 1e+5e+5 = 1 }"),
+        .bad("a = ${1e+5e+5}"),
 
+        .ok("a = 1e+5.x", "root(assign(value(a), value(1e+5.x)))"),
+        .ok("a = -1e+5.5", "root(assign(value(a), value(-1e+5.5)))"),
+        .ok("1e+5.5 = 1", "root(assign(value(1e+5), block(assign(value(5), value(1)))))"),
+        .ok("a { 1e+5.x = 1 }", "root(assign(value(a), block(assign(value(1e+5), block(assign(value(x), value(1)))))))"),
+        .ok("a = ${1e+5.x}", "root(assign(value(a), subst(value(1e+5.x))))"),
         .ok("a = 1e5.x", "root(assign(value(a), value(1e5.x)))"),
         .ok("a = 1e+5x", "root(assign(value(a), value(1e+5x)))"),
         .ok("1e+5 = 1", "root(assign(value(1e+5), value(1)))"),
@@ -970,39 +975,52 @@ test "nesting.deeper than max_depth is an error" {
     }
 }
 
-// unchanged-from-json/009-014, unquoted-strings/012, 022 · java ⚠️ · pyhocon ⚠️ ·
-// spec ✓ — a value word that starts with a digit or `-` starts with a number:
-// the run of `0-9 + - . e E` after it must be a JSON number, with no fallback to
-// text. Both oracles fall back, so every `.bad` row is a value for them:
+// unchanged-from-json/009-014, 032, unquoted-strings/012, 022, 025-030 · java ⚠️ ·
+// pyhocon ⚠️ · spec ✓ — a value word that starts with a digit starts with the
+// number JSON reads there, and what follows is text after it (spec L250, L260):
+// `1.2.3` is `1.2` then `.3`, the text "1.2.3". It used to be an error, read
+// from the letter of L272, until the spec's own `1.2.3` path (L502), written as
+// a value is (L478), said otherwise (decided 2026-10-24). A `-` begins a number
+// only before a digit, so `-foo`, `-` and `-.33` are text by L250 as well
+// (decided 2026-10-25); only a `+` outside a number is an error. The oracles
+// differ where JSON stops early but they do not:
 //   'a = 01'  -> java/pyhocon {"a":1}        'a = -foo' -> both {"a":"-foo"}
 //   'a = 1.'  -> java {"a":1}, pyhocon "1."  'a = 1e'   -> both {"a":"1e"}
 //   'a = -.33' -> both {"a":-0.33}           'a = -0033' -> both {"a":-33}
-// The spec is followed (decided 2026-10-11).
 //
-// Text after a valid number concatenates with it — '10.0bar', '5EB' and
-// '5exabyte' are strings on all three, and size-in-bytes-format/003-004 need
-// them to stay so. A key or a `${…}` path is exempt: there a dot separates path
-// elements, '1.2.3 = 1' -> {"1":{"2":{"3":1}}} and '-.33 = 1' -> {"-":{"33":1}}
-// on both oracles.
-test "numbers.are JSON numbers or an error" {
+// '10.0bar', '5EB' and '5exabyte' are strings on all three, and
+// size-in-bytes-format/003-004 need them to stay so. In a key or a `${…}` path
+// a dot separates path elements: '1.2.3 = 1' -> {"1":{"2":{"3":1}}} and
+// '-.33 = 1' -> {"-":{"33":1}} on both oracles.
+test "numbers.a value word that starts with a digit starts with a number" {
     try expectAll(&.{
-        .bad("a = 01"),
-        .bad("a = -01"),
-        .bad("a = -0033"),
-        .bad("a = -.33"),
-        .bad("a = 1."),
-        .bad("a = 1.e5"),
-        .bad("a = -1.e3"),
-        .bad("a = 1e"),
-        .bad("a = 5E"),
-        .bad("a = -foo"),
-        .bad("a = -"),
-        // Every word of a value, not only the first, whatever comes after it.
-        .bad("a = foo 1e"),
-        .bad("a = 01 x"),
-        .bad("a = 1e x"),
-        .bad("a = [1, 01]"),
+        // A `+` outside a number, in every word of a value, not only the first.
+        .bad("a = -.33e+1"),
+        .bad("a = foo -.5e+1"),
+        .bad("a = [1, -.5e+1]"),
 
+        .ok("a = -.33", "root(assign(value(a), value(-.33)))"),
+        .ok("a = -.33e1", "root(assign(value(a), value(-.33e1)))"),
+        .ok("a = [1, -.5]", "root(assign(value(a), array(value(1), value(-.5))))"),
+        .ok("a = -foo", "root(assign(value(a), value(-foo)))"),
+        .ok("a = -", "root(assign(value(a), value(-)))"),
+        .ok("a = foo - bar", "root(assign(value(a), value(foo - bar)))"),
+        .ok("a = [-Xmx2g, --verbose]", "root(assign(value(a), array(value(-Xmx2g), value(--verbose))))"),
+        .ok("a = -.", "root(assign(value(a), value(-.)))"),
+        .ok("a = -e5", "root(assign(value(a), value(-e5)))"),
+
+        .ok("a = 01", "root(assign(value(a), value(01)))"),
+        .ok("a = -01", "root(assign(value(a), value(-01)))"),
+        .ok("a = -0033", "root(assign(value(a), value(-0033)))"),
+        .ok("a = 1.", "root(assign(value(a), value(1.)))"),
+        .ok("a = 1.e5", "root(assign(value(a), value(1.e5)))"),
+        .ok("a = -1.e3", "root(assign(value(a), value(-1.e3)))"),
+        .ok("a = 1e", "root(assign(value(a), value(1e)))"),
+        .ok("a = 5E", "root(assign(value(a), value(5E)))"),
+        .ok("a = 1.2.3", "root(assign(value(a), value(1.2.3)))"),
+        .ok("a = 127.0.0.1", "root(assign(value(a), value(127.0.0.1)))"),
+        .ok("a = foo 1e", "root(assign(value(a), value(foo 1e)))"),
+        .ok("a = [1, 01]", "root(assign(value(a), array(value(1), value(01))))"),
         .ok("a = 0", "root(assign(value(a), value(0)))"),
         .ok("a = -0.5e-3", "root(assign(value(a), value(-0.5e-3)))"),
         .ok("a = 10.0bar", "root(assign(value(a), value(10.0bar)))"),
@@ -1019,16 +1037,11 @@ test "numbers.are JSON numbers or an error" {
     });
 }
 
-// The suite names three of the errors; each is the one its row asks for.
+// The suite names the error; it is the one its row asks for.
 test "numbers.name what is wrong" {
     const cases = [_]struct { [:0]const u8, anyerror }{
-        .{ "a = 01", error.LeadingZeroIsNotAJsonNumber },
-        .{ "a = -foo", error.HyphenIsNotAJsonNumber },
-        .{ "a = -", error.HyphenIsNotAJsonNumber },
-        .{ "a = -.33", error.BadNumber },
-        .{ "a = 1.", error.BadNumber },
-        .{ "a = -1.e3", error.BadNumber },
-        .{ "a = -0033", error.BadNumber },
+        .{ "a = -.33e+1", error.BadNumber },
+        .{ "a = 1e+5e+5", error.BadNumber },
     };
     for (cases) |c| {
         var arena = std.heap.ArenaAllocator.init(testing.allocator);
