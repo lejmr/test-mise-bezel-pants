@@ -64,3 +64,8 @@ def test_counts_per_station(store):
     counts = store.counts()
     assert counts["praha"] == (24, T0 + timedelta(hours=23))
     assert counts["brno"] == (0, None)
+
+
+def test_prune_deletes_older_readings_only(store):
+    assert store.prune(T0 + timedelta(hours=20)) == 20
+    assert len(store.observations("praha")) == 4

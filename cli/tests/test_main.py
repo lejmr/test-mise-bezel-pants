@@ -49,3 +49,9 @@ def test_summary_per_day_and_variable(db):
 
 def test_summary_of_an_unknown_station(db):
     assert run("summary", "nowhere")[0] == 2
+
+
+def test_prune_keeps_the_retention_period(db, monkeypatch):
+    monkeypatch.setenv("WX_PROFILE", "")
+    code, lines = run("prune")
+    assert (code, lines) == (0, ["deleted 0 readings older than 2024-11-03"])
