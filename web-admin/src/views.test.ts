@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import type { QueueItem, StationFlag } from "@wx/client";
 import { parseRoute } from "./route.ts";
 import { session } from "./session.ts";
-import { auditPage, flagTable, loginForm, queueTable, stationAdmin, stationTable } from "./views.ts";
+import { auditPage, failure, flagTable, loginForm, queueTable, stationAdmin, stationTable } from "./views.ts";
 
 test("login form, with an escaped error", () => {
   expect(loginForm()).toContain('type="password"');
@@ -89,4 +89,8 @@ test("audit in Czech", () => {
   expect(html).toContain("<td>schváleno</td>");
   expect(html).toContain('<td class="num">#3</td>');
   expect(parseRoute("#/audit")).toEqual({ page: "audit" });
+});
+
+test("failure is escaped", () => {
+  expect(failure("<x>")).toContain("&#60;x&#62;");
 });
