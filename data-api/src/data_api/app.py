@@ -32,6 +32,12 @@ class Series(BaseModel):
     points: list[Point]
 
 
+class Page(Series):
+    total: int
+    offset: int
+    limit: int
+
+
 def _point(obs: Observation) -> Point:
     """The measured values and what follows from them (dew point, heat index)."""
     derived = derive(obs)
@@ -63,13 +69,26 @@ def create_app(store: Store | None = None, settings: Settings | None = None) -> 
         return station_or_404(station_id)
 
     @app.get("/stations/{station_id}/series")
-    def series(station_id: str, start: AwareDatetime | None = None, end: AwareDatetime | None = None) -> Series:
-        """Observations from `start` (inclusive) to `end` (exclusive), oldest first."""
+    def series(
+        station_id: str,
+        start: AwareDatetime | None = None,
+        end: AwareDatetime | None = None,
+        offset: int = Query(0, ge=0),
+        limit: int = Query(500, ge=1, le=5000),
+    ) -> Page:
+        """Observations from `start` (inclusive) to `end` (exclusive), oldest first, a page at a time."""
         station_or_404(station_id)
         if start and end and end <= start:
             raise HTTPException(422, "end must be after start")
         observations = app.state.store.observations(station_id, start, end)
-        return Series(station_id=station_id, points=[_point(o) for o in observations])
+        page = observations[offset : offset + limit]
+        return Page(
+            station_id=station_id,
+            points=[_point(o) for o in page],
+            total=len(observations),
+            offset=offset,
+            limit=limit,
+        )
 
     @app.get("/stations/{station_id}/resampled")
     def resampled(
