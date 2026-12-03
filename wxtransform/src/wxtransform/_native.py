@@ -29,6 +29,7 @@ def _load() -> ctypes.CDLL:
         "wx_relative_humidity": [ctypes.c_double, ctypes.c_double, _double_p],
         "wx_wind_mean": [_double_p, _double_p, ctypes.c_size_t, _double_p, _double_p],
         "wx_precip_intensity": [ctypes.c_double, ctypes.POINTER(ctypes.c_int)],
+        "wx_apparent_temperature": [ctypes.c_double, ctypes.c_double, ctypes.c_double, _double_p],
     }
     for name, argtypes in signatures.items():
         fn = getattr(lib, name)
@@ -66,6 +67,10 @@ def heat_index(temp_c: float, humidity_pct: float) -> float:
 
 def sea_level_pressure(station_hpa: float, elevation_m: float, temp_c: float) -> float:
     return _scalar("wx_sea_level_pressure", station_hpa, elevation_m, temp_c)
+
+
+def apparent_temperature(temp_c: float, humidity_pct: float, wind_ms: float) -> float:
+    return _scalar("wx_apparent_temperature", temp_c, humidity_pct, wind_ms)
 
 
 def relative_humidity(temp_c: float, dew_point_c: float) -> float:
