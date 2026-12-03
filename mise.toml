@@ -5,6 +5,14 @@ monorepo_root = true
 affected_ignore = ["/README.md", "/variant.toml", "/.gitignore"]
 config_roots = ["*"]
 
+# members without a manifest mise reads (uv, node): the Zig ones
+[monorepo.projects."custom:hocon"]
+root = "hocon"
+
+[settings.task]
+# compare sources by content: tests rewrite tracked files (fastapi/log.txt), zig build leaves unchanged outputs alone
+source_freshness_hash_contents = true
+
 [vars]
 # the repository root: the templates name its files in `sources`, for members one (wxmodel) or two (services/data-api)
 # levels deep

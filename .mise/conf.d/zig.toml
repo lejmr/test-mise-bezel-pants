@@ -1,0 +1,20 @@
+# Zig members: tasks.<name>.extends = "zig-<name>" in the member's mise.toml
+# sources: the member's tree without what git ignores; build and test also, with `^`, the package (build.zig.zon
+# .paths) of every member it imports
+
+[task_templates.zig-format]
+run = "zig fmt --check ."
+sources = ["**/*", "!@gitignore"]
+
+[task_templates.zig-build]
+run = "zig build -Doptimize=ReleaseFast"
+sources = ["**/*", "^build.zig", "^build.zig.zon", "^src/**", "^include/**", "!@gitignore"]
+# without it a deleted zig-out/ (git clean) stays deleted while the task counts as up to date
+outputs = ["zig-out/**"]
+
+[task_templates.zig-test]
+run = "zig build test --summary all"
+sources = ["**/*", "^build.zig", "^build.zig.zon", "^src/**", "^include/**", "!@gitignore"]
+
+[task_templates.zig-validate]
+depends = ["format", "build", "test"]
