@@ -6,29 +6,31 @@
 
 [task_templates.python-format]
 depends = ["//:sync"]
-wait_for = ["test"]
+wait_for = ["build", "test"]
 run = "uv run --no-sync ruff format --check ."
 sources = ["**/*", "!@gitignore", "{{ vars.root }}/pyproject.toml", "{{ vars.root }}/ruff.toml", "{{ vars.root }}/uv.lock", "{{ vars.root }}/.python-version"]
 
 [task_templates.python-lint]
 depends = ["//:sync"]
-wait_for = ["test"]
+wait_for = ["build", "test"]
 run = "uv run --no-sync ruff check ."
 sources = ["**/*", "!@gitignore", "{{ vars.root }}/pyproject.toml", "{{ vars.root }}/ruff.toml", "{{ vars.root }}/uv.lock", "{{ vars.root }}/.python-version"]
 
 [task_templates.python-typecheck]
 depends = ["//:sync"]
-wait_for = ["test"]
+wait_for = ["build", "test"]
 run = "uv run --no-sync ty check ."
 sources = ["**/*", "^src/**", "^fastapi/**", "^zig_hocon/**", "!^**/*.zig", "!@gitignore", "{{ vars.root }}/pyproject.toml", "{{ vars.root }}/ty.toml", "{{ vars.root }}/uv.lock", "{{ vars.root }}/.python-version"]
 
 [task_templates.python-test]
 depends = ["//:sync"]
+wait_for = ["build"]
 run = "uv run --no-sync python -m pytest -q -p no:cacheprovider"
 sources = ["**/*", "^src/**", "^fastapi/**", "^zig_hocon/**", "!^**/*.zig", "!@gitignore", "^zig-out/lib/**", "{{ vars.root }}/pyproject.toml", "{{ vars.root }}/uv.lock", "{{ vars.root }}/.python-version"]
 
 [task_templates.python-build]
-# after sync: both build the member in its source tree (pdm-backend), in parallel they clobber each other
+# after sync: both build the member in its source tree (pdm-backend), in parallel they clobber each other. The checks
+# wait for it: pdm-backend's temporary .pdm-build/ vanishes under a ruff or pytest walking the tree (exit 2)
 depends = ["//:sync"]
 run = "uv build --wheel"
 sources = ["**/*", "!@gitignore", "^zig-out/lib/**", "{{ vars.root }}/pyproject.toml", "{{ vars.root }}/uv.lock", "{{ vars.root }}/.python-version"]

@@ -1,5 +1,5 @@
 [tool.uv.workspace]
-members = ["fastapi", "wxmodel", "wxunits", "hocon-py"]
+members = ["fastapi", "wxmodel", "wxunits", "hocon-py", "wxconfig"]
 
 [dependency-groups]
 dev = [
@@ -11,3 +11,5 @@ dev = [
 [tool.uv]
 # fastapi 0.164.0 tests against sentry-sdk 2 (upstream moved to 3 after 0.165.0)
 constraint-dependencies = ["sentry-sdk<3"]
+# setuptools installs an editable package through an import hook that a type checker cannot follow; compat writes a .pth
+config-settings-package = { zig-hocon = { editable_mode = "compat" } }
