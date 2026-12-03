@@ -220,6 +220,57 @@
         "title": "StationOut",
         "type": "object"
       },
+      "StationSummary": {
+        "properties": {
+          "elevation_m": {
+            "title": "Elevation M",
+            "type": "number"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "latitude": {
+            "title": "Latitude",
+            "type": "number"
+          },
+          "longitude": {
+            "title": "Longitude",
+            "type": "number"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "newest": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Newest"
+          },
+          "values": {
+            "title": "Values",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "latitude",
+          "longitude",
+          "elevation_m",
+          "values",
+          "newest"
+        ],
+        "title": "StationSummary",
+        "type": "object"
+      },
       "ValidationError": {
         "properties": {
           "ctx": {
@@ -270,6 +321,7 @@
   "paths": {
     "/stations": {
       "get": {
+        "description": "Every station with how many values it has delivered and when the newest is from.",
         "operationId": "stations_stations_get",
         "responses": {
           "200": {
@@ -277,7 +329,7 @@
               "application/json": {
                 "schema": {
                   "items": {
-                    "$ref": "#/components/schemas/StationOut"
+                    "$ref": "#/components/schemas/StationSummary"
                   },
                   "title": "Response Stations Stations Get",
                   "type": "array"

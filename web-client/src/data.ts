@@ -2,6 +2,7 @@ import type { components } from "./generated/data.d.ts";
 import { type Fetch, type Query, request, url } from "./http.ts";
 
 export type Station = components["schemas"]["StationOut"];
+export type StationSummary = components["schemas"]["StationSummary"];
 export type Point = components["schemas"]["Point"];
 export type Page = components["schemas"]["Page"];
 export type Series = components["schemas"]["Series"];
@@ -17,7 +18,7 @@ export function dataClient(base: string, fetchImpl: Fetch = fetch) {
   const get = <T>(path: string, query?: Query) => request<T>(fetchImpl, url(base, path, query));
   const id = encodeURIComponent;
   return {
-    stations: () => get<Station[]>("/stations"),
+    stations: () => get<StationSummary[]>("/stations"),
     station: (stationId: string) => get<Station>(`/stations/${id(stationId)}`),
     series: (stationId: string, range: Range & { offset?: number; limit?: number } = {}) =>
       get<Page>(`/stations/${id(stationId)}/series`, { ...range }),
