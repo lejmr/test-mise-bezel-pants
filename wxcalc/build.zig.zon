@@ -1,0 +1,12 @@
+.{
+    .name = .wxcalc,
+    .version = "0.1.0",
+    .fingerprint = 0x1332da6779f83b76,
+    .minimum_zig_version = "0.17.1",
+    .paths = .{
+        "build.zig",
+        "build.zig.zon",
+        "include",
+        "src",
+    },
+}

@@ -8,6 +8,9 @@ config_roots = ["*"]
 [monorepo.projects."custom:hocon"]
 root = "hocon"
 
+[monorepo.projects."custom:wxcalc"]
+root = "wxcalc"
+
 [settings]
 # for task_config.cascade and input_groups
 experimental = true
@@ -26,6 +29,7 @@ cascade = true
 root = ["*"]
 ignored = ["!**/.zig-cache/**", "!**/zig-out/**", "!**/__pycache__/**", "!**/.ruff_cache/**", "!**/.pdm-build/**", "!**/build/**", "!**/*.egg-info/**", "!**/dist/**", "!**/node_modules/**"]
 hocon = ["hocon/**"]
+wxcalc = ["wxcalc/**"]
 
 [tools]
 zig = "0.17.1"
