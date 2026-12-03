@@ -14,13 +14,12 @@ ZIG_ENV = (
 )
 
 
-def zig_toolchain(version, **downloads):
-    """The Zig <version> release archive, per platform (url, size, sha256)."""
+def toolchain(tool, version, extension, **downloads):
+    """The release archive of a tool, per platform (url, size, sha256): //tools:<tool>-<version>."""
+    filename = f"{tool}-{version}.{extension}"
     file(
-        name=f"zig-{version}",
-        source=per_platform(
-            **{p: http_source(u, len=n, sha256=s, filename=f"zig-{version}.tar.xz") for p, (u, n, s) in downloads.items()}
-        ),
+        name=f"{tool}-{version}",
+        source=per_platform(**{p: http_source(u, len=n, sha256=s, filename=filename) for p, (u, n, s) in downloads.items()}),
     )
 
 
@@ -108,3 +107,38 @@ def python_member(src_layout=True, sources=(), dist=None, typecheck=True, lint=T
 def python_package(dependencies=()):
     """src/ of a src-layout member, in a BUILD of its own (the source root, see python_member)."""
     python_sources(sources=["**/*.py"], dependencies=["//:config", *dependencies])
+
+
+# Pants' JavaScript backend knows Node with npm, pnpm and yarn, not Bun: Bun runs in sandboxed shell commands like Zig,
+# unpacked once into the named caches. Every process installs the workspace into its sandbox (`bun install
+# --frozen-lockfile` from Bun's cache in the named caches, ~50 ms): Bun accepts a pruned workspace, so a sandbox holds
+# only the member and the members it depends on, and a change of one member's package.json selects no other member.
+BUN_ENV = (
+    'C="${{XDG_CACHE_HOME:-$HOME/.cache}}/pants/named_caches"; B="$C/bun-{version}"; '
+    '[ -x "$B/bun" ] || {{ mkdir -p "$B.$$" && unzip -qjo {{chroot}}/tools/bun-{version}.zip -d "$B.$$" '
+    '&& ln -sn "$B.$$" "$B" 2>/dev/null || rm -rf "$B.$$"; }}; '
+    'export PATH="$B:$PATH" BUN_INSTALL_CACHE_DIR="$C/bun-install" HOME="{{chroot}}/.home" DO_NOT_TRACK=1; '
+    '(cd {{chroot}} && bun install --frozen-lockfile --silent) && '
+)
+WEB_CHECKS = (("format", "bun x biome check ."), ("typecheck", "bun run typecheck"), ("test", "bun test"))
+
+
+def web_member(checks=("format", "typecheck", "test", "build"), dependencies=(), version="1.4.5"):
+    """A member of the Bun workspace, its native checks (native.py) run in its directory: tests `format`, `typecheck`,
+    `test` and `build` (`bun run build`, `pants package`, dist/). `dependencies`: the members (`//<dir>:sources`) and
+    files it reads."""
+    files(name="sources", sources=["**/*", "!BUILD"], dependencies=list(dependencies))
+    common = dict(
+        execution_dependencies=[":sources", "//:web", f"//tools:bun-{version}"],
+        tools=["mkdir", "unzip", "ln", "rm"],
+        extra_env_vars=["HOME", "XDG_CACHE_HOME"],
+        timeout=600,
+    )
+    env = BUN_ENV.format(version=version)
+    for check in checks:
+        if check == "build":
+            package_shell_command(
+                name="build", command=env + "bun run build", output_directories=["dist"], **common
+            )
+        else:
+            test_shell_command(name=check, command=env + dict(WEB_CHECKS)[check], **common)
