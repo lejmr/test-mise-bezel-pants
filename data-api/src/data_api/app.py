@@ -1,8 +1,9 @@
 from fastapi import FastAPI, HTTPException
-from pydantic import BaseModel
+from pydantic import AwareDatetime, BaseModel
 
 from wxconfig import Settings, load
 from wxdb import Store
+from wxmodel import Observation
 
 
 class StationOut(BaseModel):
@@ -11,6 +12,23 @@ class StationOut(BaseModel):
     latitude: float
     longitude: float
     elevation_m: float
+
+
+class Point(BaseModel):
+    time: AwareDatetime
+    temp_c: float | None = None
+    humidity_pct: float | None = None
+    wind_ms: float | None = None
+    precip_mm: float | None = None
+
+
+class Series(BaseModel):
+    station_id: str
+    points: list[Point]
+
+
+def _point(obs: Observation) -> Point:
+    return Point(time=obs.time, **{v.value: value for v, value in obs.values.items()})
 
 
 def create_app(store: Store | None = None, settings: Settings | None = None) -> FastAPI:
@@ -31,5 +49,14 @@ def create_app(store: Store | None = None, settings: Settings | None = None) -> 
     @app.get("/stations/{station_id}")
     def station(station_id: str) -> StationOut:
         return station_or_404(station_id)
+
+    @app.get("/stations/{station_id}/series")
+    def series(station_id: str, start: AwareDatetime | None = None, end: AwareDatetime | None = None) -> Series:
+        """Observations from `start` (inclusive) to `end` (exclusive), oldest first."""
+        station_or_404(station_id)
+        if start and end and end <= start:
+            raise HTTPException(422, "end must be after start")
+        observations = app.state.store.observations(station_id, start, end)
+        return Series(station_id=station_id, points=[_point(o) for o in observations])
 
     return app
