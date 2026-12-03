@@ -138,6 +138,34 @@
         "title": "Point",
         "type": "object"
       },
+      "Quality": {
+        "properties": {
+          "corrected": {
+            "title": "Corrected",
+            "type": "integer"
+          },
+          "flagged": {
+            "title": "Flagged",
+            "type": "integer"
+          },
+          "station_id": {
+            "title": "Station Id",
+            "type": "string"
+          },
+          "values": {
+            "title": "Values",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "station_id",
+          "values",
+          "flagged",
+          "corrected"
+        ],
+        "title": "Quality",
+        "type": "object"
+      },
       "Series": {
         "properties": {
           "points": {
@@ -338,6 +366,46 @@
           }
         },
         "summary": "Latest"
+      }
+    },
+    "/stations/{station_id}/quality": {
+      "get": {
+        "description": "How many of the station's values quality control flagged and how many an operator corrected.",
+        "operationId": "quality_stations__station_id__quality_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "station_id",
+            "required": true,
+            "schema": {
+              "title": "Station Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Quality"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Quality"
       }
     },
     "/stations/{station_id}/resampled": {
