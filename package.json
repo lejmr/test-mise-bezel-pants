@@ -5,7 +5,8 @@
   "workspaces": [
     "web-ui",
     "web-client",
-    "web-user"
+    "web-user",
+    "web-admin"
   ],
   "devDependencies": {
     "@biomejs/biome": "^2.6.9",
