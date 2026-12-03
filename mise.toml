@@ -40,6 +40,7 @@ wxmodel = ["wxmodel/**"]
 wxunits = ["wxunits/**"]
 fastapi = ["fastapi/**"]
 hocon-py = ["hocon-py/**", "@group:hocon"]
+wxconfig = ["wxconfig/**", "@group:hocon-py"]
 
 [tools]
 zig = "0.17.1"

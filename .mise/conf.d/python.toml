@@ -11,29 +11,31 @@ run = "uv sync --locked --all-packages --all-groups --all-extras"
 
 [task_templates.python-format]
 depends = ["//:sync"]
-wait_for = ["test"]
+wait_for = ["build", "test"]
 run = "uv run --no-sync ruff format --check ."
 sources = ["@group:root", "**/*", "@group:ignored"]
 
 [task_templates.python-lint]
 depends = ["//:sync"]
-wait_for = ["test"]
+wait_for = ["build", "test"]
 run = "uv run --no-sync ruff check ."
 sources = ["@group:root", "**/*", "@group:ignored"]
 
 [task_templates.python-typecheck]
 depends = ["//:sync"]
-wait_for = ["test"]
+wait_for = ["build", "test"]
 run = "uv run --no-sync ty check ."
 sources = ["@group:root", "@group:{{ config_root | split(pat='/') | last }}", "@group:ignored"]
 
 [task_templates.python-test]
 depends = ["//:sync"]
+wait_for = ["build"]
 run = "uv run --no-sync python -m pytest -q -p no:cacheprovider"
 sources = ["@group:root", "@group:{{ config_root | split(pat='/') | last }}", "@group:ignored"]
 
 [task_templates.python-build]
-# after sync: both build the member in its source tree (pdm-backend), in parallel they clobber each other
+# after sync: both build the member in its source tree (pdm-backend), in parallel they clobber each other. The checks
+# wait for it: pdm-backend's temporary .pdm-build/ vanishes under a ruff or pytest walking the tree (exit 2)
 depends = ["//:sync"]
 run = "uv build --wheel"
 sources = ["@group:root", "@group:{{ config_root | split(pat='/') | last }}", "@group:ignored"]

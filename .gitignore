@@ -11,3 +11,5 @@ build/
 # built by `zig build python` in hocon
 hocon-py/zig_hocon/libhocon.*
 hocon-py/LICENSE
+# written by fastapi tests that run in a subprocess under coverage
+fastapi/coverage/
