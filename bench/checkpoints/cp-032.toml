@@ -1,0 +1,7 @@
+id = "cp-032"
+title = "data-api: kostra API a seznam stanic"
+stage = "E3"
+touched = ["(root)", "data-api"]
+events = ["new-member data-api", "new-edge wxtransform -> data-api", "codegen openapi.json"]
+expected_tests = { "hocon" = 329, "wxcalc" = 20, "wxqc" = 12, "fastapi" = 5178, "zig_hocon" = 84, "wxconfig" = 15, "wxmodel" = 20, "wxdb" = 12, "wxunits" = 31, "wxtransform" = 28, "data-api" = 4, "ingest-api" = 13 }
+commit = "1d94d33d6f0cc8fd6af58a5d6bc2b60002d5a24d"

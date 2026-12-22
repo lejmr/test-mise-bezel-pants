@@ -1,0 +1,7 @@
+id = "cp-056"
+title = "web-ui: společné styly"
+stage = "E4"
+touched = ["web-ui", "web-user"]
+events = ["feature web-ui", "feature web-user"]
+expected_tests = { "hocon" = 329, "wxcalc" = 20, "wxqc" = 12, "fastapi" = 5178, "zig_hocon" = 84, "wxconfig" = 17, "wxmodel" = 20, "wxdb" = 17, "wxunits" = 31, "wxtransform" = 28, "admin-api" = 19, "data-api" = 19, "ingest-api" = 13, "web-client" = 5, "web-ui" = 15, "web-user" = 12 }
+commit = "0ae9f10da1dd5e7dc7d87d9977ed253f8dbea551"

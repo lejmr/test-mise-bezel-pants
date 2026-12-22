@@ -1,0 +1,7 @@
+id = "cp-064"
+title = "stanice s počtem hodnot a posledním měřením od data-api po web-user"
+stage = "E4"
+touched = ["data-api", "web-client", "web-user"]
+events = ["feature data-api", "codegen openapi.json", "feature web-client", "feature web-user"]
+expected_tests = { "hocon" = 329, "wxcalc" = 20, "wxqc" = 12, "fastapi" = 5178, "zig_hocon" = 84, "wxconfig" = 17, "wxmodel" = 20, "wxdb" = 17, "wxunits" = 31, "wxtransform" = 28, "admin-api" = 20, "data-api" = 20, "ingest-api" = 13, "web-ui" = 17, "web-client" = 5, "web-admin" = 10, "web-user" = 14 }
+commit = "e770071c416a77fb0cb47bfccddb13c9e2d6ee63"

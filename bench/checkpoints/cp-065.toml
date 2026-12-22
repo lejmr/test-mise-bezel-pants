@@ -1,0 +1,7 @@
+id = "cp-065"
+title = "web-admin: odmítnutý token vrátí operátora k přihlášení"
+stage = "E4"
+touched = ["web-admin"]
+events = ["feature web-admin"]
+expected_tests = { "hocon" = 329, "wxcalc" = 20, "wxqc" = 12, "fastapi" = 5178, "zig_hocon" = 84, "wxconfig" = 17, "wxmodel" = 20, "wxdb" = 17, "wxunits" = 31, "wxtransform" = 28, "admin-api" = 20, "data-api" = 20, "ingest-api" = 13, "web-ui" = 17, "web-client" = 5, "web-admin" = 11, "web-user" = 14 }
+commit = "e154797cb0b40d63418df259119a7465544a02a8"

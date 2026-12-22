@@ -1,0 +1,7 @@
+id = "cp-003"
+title = "wxcalc: meteorologické výpočty v Zigu s C ABI"
+stage = "E1"
+touched = ["wxcalc"]
+events = ["new-member wxcalc", "second zig version 0.17.1"]
+expected_tests = { "hocon" = 124, "wxcalc" = 11 }
+commit = "5e0017682e7aeb4b096459cd93db09990581310e"

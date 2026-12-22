@@ -1,0 +1,7 @@
+id = "cp-019"
+title = "wxtransform: převod hlášení s jednotkami na uložené jednotky"
+stage = "E2"
+touched = ["(root)", "wxtransform"]
+events = ["new-edge wxunits -> wxtransform"]
+expected_tests = { "hocon" = 329, "wxcalc" = 20, "fastapi" = 5178, "zig_hocon" = 84, "wxconfig" = 14, "wxmodel" = 20, "wxunits" = 31, "wxtransform" = 23 }
+commit = "adf44c5c06f1d4b6ebe0ac8a447af4c336004e07"

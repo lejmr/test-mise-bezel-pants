@@ -1,0 +1,7 @@
+id = "cp-005"
+title = "wxmodel: stanice, měření a veličiny"
+stage = "E1"
+touched = ["(root)", "wxmodel"]
+events = ["new-member wxmodel"]
+expected_tests = { "hocon" = 124, "wxcalc" = 17, "wxmodel" = 10 }
+commit = "4371690e56cec7847dd3f7b4f6233a6d77ee59a5"

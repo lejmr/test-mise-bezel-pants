@@ -1,0 +1,7 @@
+id = "cp-008"
+title = "wxmodel: kontrola fyzikální věrohodnosti hodnot"
+stage = "E1"
+touched = ["wxmodel"]
+events = ["feature wxmodel"]
+expected_tests = { "fastapi" = 5178, "hocon" = 124, "wxcalc" = 17, "wxmodel" = 20, "wxunits" = 14 }
+commit = "41b9d5314b3235b0162a6acf371f0fa516c5137d"

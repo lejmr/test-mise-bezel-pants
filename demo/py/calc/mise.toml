@@ -1,0 +1,15 @@
+# copies libcalc's library into the package, so projects using calc only read calc's sources
+[tasks.lib-install]
+run = "mkdir -p src/calc/_lib && cp ../../libs/libcalc/zig-out/lib/libcalc.* src/calc/_lib/"
+depends = ["//libs/libcalc:build"]
+sources = ["../../libs/libcalc/zig-out/**"]
+outputs = ["src/calc/_lib/**"]
+
+[tasks.build]
+extends = "py-build"
+depends = ["lib-install"]
+sources = ["src/**", "pyproject.toml", "hatch_build.py"]
+
+[tasks.test]
+extends = "py-test"
+depends = ["lib-install"]

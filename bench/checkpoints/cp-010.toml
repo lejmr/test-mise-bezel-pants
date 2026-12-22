@@ -1,0 +1,7 @@
+id = "cp-010"
+title = "wxunits: čtení hodnot s jednotkou a převod na uložené jednotky"
+stage = "E1"
+touched = ["wxunits"]
+events = ["feature wxunits"]
+expected_tests = { "fastapi" = 5178, "hocon" = 124, "wxcalc" = 20, "wxmodel" = 20, "wxunits" = 31 }
+commit = "50195df2ecaecf63086510145141eb6e19697e0a"

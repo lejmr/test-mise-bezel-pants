@@ -1,0 +1,7 @@
+id = "cp-067"
+title = "simulator: syntetické stanice s vloženými chybami čidel"
+stage = "E5"
+touched = ["(root)", "simulator"]
+events = ["new-member simulator"]
+expected_tests = { "hocon" = 330, "wxcalc" = 20, "wxqc" = 12, "fastapi" = 5178, "zig_hocon" = 91, "wxconfig" = 17, "wxmodel" = 20, "wxdb" = 17, "wxunits" = 31, "wxtransform" = 28, "admin-api" = 20, "data-api" = 20, "ingest-api" = 13, "simulator" = 6, "web-ui" = 17, "web-client" = 5, "web-admin" = 11, "web-user" = 14 }
+commit = "b48fb3b498f831bf6ba767bc4f010d90a0c90640"

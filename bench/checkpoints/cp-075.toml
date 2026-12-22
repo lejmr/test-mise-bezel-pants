@@ -1,0 +1,7 @@
+id = "cp-075"
+title = "data-api: intenzita srážek v řadě"
+stage = "E5"
+touched = ["data-api"]
+events = ["feature data-api", "codegen openapi.json"]
+expected_tests = { "hocon" = 343, "wxcalc" = 21, "wxqc" = 12, "fastapi" = 5178, "zig_hocon" = 91, "wxconfig" = 17, "wxmodel" = 20, "wxdb" = 17, "wxunits" = 31, "wxtransform" = 29, "admin-api" = 21, "data-api" = 21, "ingest-api" = 13, "simulator" = 7, "e2e" = 2, "web-ui" = 17, "web-client" = 5, "web-admin" = 11, "web-user" = 14 }
+commit = "8abe85963561bba340b5966c1de9a3e8162246f4"

@@ -1,0 +1,7 @@
+id = "cp-043"
+title = "admin-api: fronta korekcí podle závažnosti"
+stage = "E3"
+touched = ["admin-api"]
+events = ["feature admin-api", "codegen openapi.json"]
+expected_tests = { "hocon" = 329, "wxcalc" = 20, "wxqc" = 12, "fastapi" = 5178, "zig_hocon" = 84, "wxconfig" = 16, "wxmodel" = 20, "wxdb" = 17, "wxunits" = 31, "wxtransform" = 28, "admin-api" = 16, "data-api" = 18, "ingest-api" = 13 }
+commit = "70cea3bb0916bad782e258f38be88755611a5e12"

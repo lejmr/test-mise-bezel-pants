@@ -1,0 +1,7 @@
+id = "cp-058"
+title = "web-admin: aplikace s přihlášením operátora"
+stage = "E4"
+touched = ["(root)", "web-admin"]
+events = ["new-member web-admin", "new-edge web-ui -> web-admin", "new-edge web-client -> web-admin"]
+expected_tests = { "hocon" = 329, "wxcalc" = 20, "wxqc" = 12, "fastapi" = 5178, "zig_hocon" = 84, "wxconfig" = 17, "wxmodel" = 20, "wxdb" = 17, "wxunits" = 31, "wxtransform" = 28, "admin-api" = 19, "data-api" = 19, "ingest-api" = 13, "web-ui" = 15, "web-client" = 5, "web-admin" = 3, "web-user" = 14 }
+commit = "da40b059e77442929ddc23bddd3d6148664e4323"

@@ -1,0 +1,7 @@
+id = "cp-034"
+title = "data-api: rosný bod a pocitová teplota v řadě"
+stage = "E3"
+touched = ["data-api"]
+events = ["feature data-api", "codegen openapi.json"]
+expected_tests = { "hocon" = 329, "wxcalc" = 20, "wxqc" = 12, "fastapi" = 5178, "zig_hocon" = 84, "wxconfig" = 15, "wxmodel" = 20, "wxdb" = 12, "wxunits" = 31, "wxtransform" = 28, "data-api" = 10, "ingest-api" = 13 }
+commit = "b4728ea2e7ae3c7d6a2bf25baf9462bfe47153b6"

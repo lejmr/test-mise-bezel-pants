@@ -1,0 +1,7 @@
+id = "cp-049"
+title = "web-client: typovaný klient data-api generovaný z openapi.json"
+stage = "E4"
+touched = ["(root)", "web-client"]
+events = ["new-member web-client", "cross-language-edge data-api/openapi.json -> web-client", "third-party + openapi-typescript"]
+expected_tests = { "hocon" = 329, "wxcalc" = 20, "wxqc" = 12, "fastapi" = 5178, "zig_hocon" = 84, "wxconfig" = 17, "wxmodel" = 20, "wxdb" = 17, "wxunits" = 31, "wxtransform" = 28, "admin-api" = 19, "data-api" = 19, "ingest-api" = 13, "web-client" = 3, "web-ui" = 14 }
+commit = "50e885da6e2e61eae7698a82bcc43ea4ca86f2ce"

@@ -1,0 +1,7 @@
+id = "cp-038"
+title = "admin-api: běh kontroly kvality přes wxqc"
+stage = "E3"
+touched = ["(root)", "admin-api"]
+events = ["new-member admin-api", "cross-language-edge wxqc -> admin-api", "codegen openapi.json"]
+expected_tests = { "hocon" = 329, "wxcalc" = 20, "wxqc" = 12, "fastapi" = 5178, "zig_hocon" = 84, "wxconfig" = 16, "wxmodel" = 20, "wxdb" = 12, "wxunits" = 31, "wxtransform" = 28, "admin-api" = 8, "data-api" = 17, "ingest-api" = 13 }
+commit = "d954434104f0daf645a6d0d5a4a660a8bc35e34c"

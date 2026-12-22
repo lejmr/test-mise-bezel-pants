@@ -1,0 +1,7 @@
+id = "cp-007"
+title = "fastapi: převzetí fastapi/fastapi 0.164.0 i s testy"
+stage = "E1"
+touched = ["(root)", "fastapi"]
+events = ["new-member fastapi", "vendor fastapi 0.164.0", "third-party + fastapi test group (165 packages)"]
+expected_tests = { "fastapi" = 5178, "hocon" = 124, "wxcalc" = 17, "wxmodel" = 10, "wxunits" = 14 }
+commit = "11799c96e3a766d610d19f48d7b16ca3f3f54022"

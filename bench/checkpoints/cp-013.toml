@@ -1,0 +1,7 @@
+id = "cp-013"
+title = "hocon: upgrade na v0.4.0, C API a Python balíček zig_hocon jako nový člen"
+stage = "E2"
+touched = ["(root)", "hocon", "zig_hocon"]
+events = ["vendor-upgrade hocon v0.4.0", "new-member zig_hocon", "cross-language-edge hocon -> zig_hocon"]
+expected_tests = { "hocon" = 329, "wxcalc" = 20, "fastapi" = 5178, "wxmodel" = 20, "wxunits" = 31, "zig_hocon" = 84 }
+commit = "e4a6932e542eb0a2169a9904599b40e22bf42132"

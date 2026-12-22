@@ -1,0 +1,7 @@
+id = "cp-070"
+title = "e2e: celý tok od stanice po opravenou řadu"
+stage = "E5"
+touched = ["(root)", "e2e"]
+events = ["new-member e2e", "new-edge ingest-api, admin-api, data-api, simulator -> e2e"]
+expected_tests = { "hocon" = 331, "wxcalc" = 20, "wxqc" = 12, "fastapi" = 5178, "zig_hocon" = 91, "wxconfig" = 17, "wxmodel" = 20, "wxdb" = 17, "wxunits" = 31, "wxtransform" = 28, "admin-api" = 20, "data-api" = 20, "ingest-api" = 13, "simulator" = 7, "e2e" = 2, "web-ui" = 17, "web-client" = 5, "web-admin" = 11, "web-user" = 14 }
+commit = "bb3ece45c68ba4d1e1c7b891f1bddd30eba1ae7a"

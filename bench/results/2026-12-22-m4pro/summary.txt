@@ -1,0 +1,7 @@
+                          rounds  faster of the rounds   pytest  fastapi  Zig + TS  all suites
+bazel-noquery        675 / 812 s                 672 s      174        2        89         263
+bazel                759 / 890 s                 734 s      174        2        89         263
+mise-after         1091 / 1088 s                1078 s      204        6        98         302
+mise-before        2146 / 2160 s                2132 s      411       31       232         643
+pants              4128 / 1103 s                1098 s      187        4        90         277
+pants-zigcache     1721 / 1122 s                1104 s      187        4        90         277

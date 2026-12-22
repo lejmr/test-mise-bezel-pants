@@ -1,0 +1,7 @@
+id = "cp-029"
+title = "ingest-api: přehled dodaných hodnot po stanicích"
+stage = "E3"
+touched = ["ingest-api", "wxdb"]
+events = ["feature ingest-api", "feature wxdb", "codegen openapi.json"]
+expected_tests = { "hocon" = 329, "wxcalc" = 20, "wxqc" = 12, "fastapi" = 5178, "zig_hocon" = 84, "wxconfig" = 14, "wxmodel" = 20, "wxdb" = 12, "ingest-api" = 9, "wxunits" = 31, "wxtransform" = 28 }
+commit = "f85c52477c7d3c4c7585fbb9771483745d7441dc"

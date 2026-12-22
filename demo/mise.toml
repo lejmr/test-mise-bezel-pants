@@ -1,0 +1,23 @@
+monorepo_root = true
+
+[tools]
+uv = "0.13.10"
+bun = "1.4.5"
+
+[monorepo]
+config_roots = ["libs/*", "py/*", "web/*"]
+
+[env]
+PYTHONDONTWRITEBYTECODE = "1"   # no __pycache__ inside the sources the tasks hash
+
+[settings.task]
+source_freshness_hash_contents = true
+
+[tasks.ci]
+run = "mise run '//...:build' ::: '//...:test'"
+
+[tasks.pre-commit]
+run = "mise run '//...:test'"
+
+[tasks.bun-install]
+run = "bun install --frozen-lockfile --silent"

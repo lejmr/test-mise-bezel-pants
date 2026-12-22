@@ -1,0 +1,7 @@
+id = "cp-093"
+title = "data-api: export řady do CSV"
+stage = "E6"
+touched = ["data-api"]
+events = ["feature data-api", "codegen openapi.json"]
+expected_tests = { "hocon" = 351, "wxcalc" = 21, "wxqc" = 13, "fastapi" = 5174, "zig_hocon" = 132, "wxconfig" = 24, "wxmodel" = 20, "wxtransform" = 60, "wxcorrect" = 10, "wxstore" = 18, "admin-api" = 13, "cli" = 4, "data-api" = 22, "ingest-api" = 16, "simulator" = 10, "e2e" = 3, "web-ui" = 17, "web-client" = 6, "web-admin" = 12, "web-user" = 15 }
+commit = "0cb0572b7dade1429b9595e74ff0d456b3974c18"

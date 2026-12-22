@@ -1,0 +1,7 @@
+id = "cp-012"
+title = "hocon: upgrade na v0.3.0"
+stage = "E2"
+touched = ["hocon"]
+events = ["vendor-upgrade hocon v0.3.0"]
+expected_tests = { "fastapi" = 5178, "hocon" = 313, "wxcalc" = 20, "wxmodel" = 20, "wxunits" = 31 }
+commit = "044e7545ce362681199777e229642d7db7298f8d"

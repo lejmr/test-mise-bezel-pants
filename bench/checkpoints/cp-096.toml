@@ -1,0 +1,7 @@
+id = "cp-096"
+title = "ingest-api: měření z budoucnosti odmítne dávku"
+stage = "E6"
+touched = ["ingest-api"]
+events = ["feature ingest-api"]
+expected_tests = { "hocon" = 351, "wxcalc" = 21, "wxqc" = 13, "fastapi" = 5174, "zig_hocon" = 132, "wxconfig" = 24, "wxmodel" = 20, "wxtransform" = 60, "wxcorrect" = 10, "wxstore" = 18, "admin-api" = 13, "cli" = 5, "data-api" = 22, "ingest-api" = 17, "simulator" = 10, "e2e" = 3, "web-ui" = 17, "web-client" = 7, "web-admin" = 12, "web-user" = 16 }
+commit = "1569c779c497d23af46c9d6e19c38d4e343f0371"

@@ -1,0 +1,7 @@
+id = "cp-001"
+title = "kořenový uv workspace a nástroje pro vývoj"
+stage = "E1"
+touched = ["(root)"]
+events = ["root workspace"]
+expected_tests = {  }
+commit = "b75d8e05724f671c0e76c757538e400c904d09d4"

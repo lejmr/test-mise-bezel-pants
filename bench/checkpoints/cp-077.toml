@@ -1,0 +1,7 @@
+id = "cp-077"
+title = "wxconfig: jednotné logování všech služeb"
+stage = "E5"
+touched = ["admin-api", "data-api", "ingest-api", "wxconfig"]
+events = ["feature wxconfig", "feature ingest-api, data-api, admin-api"]
+expected_tests = { "hocon" = 343, "wxcalc" = 21, "wxqc" = 12, "fastapi" = 5178, "zig_hocon" = 91, "wxconfig" = 20, "wxmodel" = 20, "wxdb" = 17, "wxunits" = 31, "wxtransform" = 29, "admin-api" = 21, "data-api" = 21, "ingest-api" = 13, "simulator" = 7, "e2e" = 2, "web-ui" = 17, "web-client" = 5, "web-admin" = 11, "web-user" = 15 }
+commit = "5613be2c5b4ccc9d6415fffa3e7ad81ca9753c02"

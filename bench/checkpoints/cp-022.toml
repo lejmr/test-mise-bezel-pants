@@ -1,0 +1,7 @@
+id = "cp-022"
+title = "wxqc: kontrola zamrzlého čidla"
+stage = "E2"
+touched = ["wxqc"]
+events = ["feature wxqc"]
+expected_tests = { "hocon" = 329, "wxcalc" = 20, "wxqc" = 8, "fastapi" = 5178, "zig_hocon" = 84, "wxconfig" = 14, "wxmodel" = 20, "wxunits" = 31, "wxtransform" = 28 }
+commit = "e5e8fc7272cdde23e855e91689c9839fb734a7c9"

@@ -1,0 +1,7 @@
+id = "cp-004"
+title = "wxcalc: tlak na hladině moře a relativní vlhkost z rosného bodu"
+stage = "E1"
+touched = ["wxcalc"]
+events = ["feature wxcalc"]
+expected_tests = { "hocon" = 124, "wxcalc" = 17 }
+commit = "c784130b61e35b7dc3bb4a013dc567b57c7595c6"

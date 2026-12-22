@@ -1,0 +1,7 @@
+id = "cp-039"
+title = "admin-api: uložené příznaky kontroly kvality"
+stage = "E3"
+touched = ["admin-api", "wxdb"]
+events = ["feature admin-api", "feature wxdb", "codegen openapi.json"]
+expected_tests = { "hocon" = 329, "wxcalc" = 20, "wxqc" = 12, "fastapi" = 5178, "zig_hocon" = 84, "wxconfig" = 16, "wxmodel" = 20, "wxdb" = 14, "wxunits" = 31, "wxtransform" = 28, "admin-api" = 9, "data-api" = 17, "ingest-api" = 13 }
+commit = "2aeaf499a128990dc25bff346c235a9826cd0274"

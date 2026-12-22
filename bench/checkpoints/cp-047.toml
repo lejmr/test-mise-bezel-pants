@@ -1,0 +1,7 @@
+id = "cp-047"
+title = "web-ui: čárový graf jako SVG"
+stage = "E4"
+touched = ["web-ui"]
+events = ["feature web-ui"]
+expected_tests = { "hocon" = 329, "wxcalc" = 20, "wxqc" = 12, "fastapi" = 5178, "zig_hocon" = 84, "wxconfig" = 17, "wxmodel" = 20, "wxdb" = 17, "wxunits" = 31, "wxtransform" = 28, "admin-api" = 19, "data-api" = 19, "ingest-api" = 13, "web-ui" = 11 }
+commit = "a5c482cca862f404b4e43d3b70bd729dc7f4fbef"

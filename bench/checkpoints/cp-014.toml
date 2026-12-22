@@ -1,0 +1,7 @@
+id = "cp-014"
+title = "wxconfig: typované nastavení služeb z HOCON výchozích hodnot"
+stage = "E2"
+touched = ["(root)", "wxconfig"]
+events = ["new-member wxconfig", "new-edge zig_hocon -> wxconfig"]
+expected_tests = { "hocon" = 329, "wxcalc" = 20, "fastapi" = 5178, "zig_hocon" = 84, "wxconfig" = 4, "wxmodel" = 20, "wxunits" = 31 }
+commit = "53640653dfed7bac2adeec055ae4892e9180e605"

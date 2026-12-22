@@ -1,0 +1,5 @@
+[tasks.build]
+run = "bun run scripts/generate.ts ../../py/data-api/openapi.json src/generated/api.ts"
+depends = ["//py/data-api:openapi"]
+sources = ["scripts/**", "../../py/data-api/openapi.json"]
+outputs = ["src/generated/api.ts"]

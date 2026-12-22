@@ -1,0 +1,7 @@
+id = "cp-079"
+title = "simulator: výstup jako CSV"
+stage = "E5"
+touched = ["simulator"]
+events = ["feature simulator"]
+expected_tests = { "hocon" = 343, "wxcalc" = 21, "wxqc" = 12, "fastapi" = 5178, "zig_hocon" = 91, "wxconfig" = 20, "wxmodel" = 20, "wxdb" = 17, "wxunits" = 31, "wxtransform" = 29, "admin-api" = 21, "data-api" = 21, "ingest-api" = 16, "simulator" = 10, "e2e" = 2, "web-ui" = 17, "web-client" = 5, "web-admin" = 11, "web-user" = 15 }
+commit = "eeb621e2b48edd9777249b202012411deea232da"

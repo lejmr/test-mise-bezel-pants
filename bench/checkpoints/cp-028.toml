@@ -1,0 +1,7 @@
+id = "cp-028"
+title = "ingest-api: dávka s nemožnou hodnotou se odmítne celá"
+stage = "E3"
+touched = ["ingest-api"]
+events = ["feature ingest-api", "codegen openapi.json"]
+expected_tests = { "hocon" = 329, "wxcalc" = 20, "wxqc" = 12, "fastapi" = 5178, "zig_hocon" = 84, "wxconfig" = 14, "wxmodel" = 20, "wxdb" = 11, "ingest-api" = 8, "wxunits" = 31, "wxtransform" = 28 }
+commit = "71c937d9dc429f87087477cee9b0cd84096fd990"

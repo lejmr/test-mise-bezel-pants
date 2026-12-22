@@ -1,0 +1,7 @@
+id = "cp-023"
+title = "wxqc: detekce špiček nad statistikou z wxcalc"
+stage = "E2"
+touched = ["wxqc"]
+events = ["feature wxqc"]
+expected_tests = { "hocon" = 329, "wxcalc" = 20, "wxqc" = 12, "fastapi" = 5178, "zig_hocon" = 84, "wxconfig" = 14, "wxmodel" = 20, "wxunits" = 31, "wxtransform" = 28 }
+commit = "685cae89dc0bddc7215c3ae13907f65800bc17aa"

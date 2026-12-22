@@ -1,0 +1,7 @@
+id = "cp-036"
+title = "data-api: stránkování řady"
+stage = "E3"
+touched = ["data-api"]
+events = ["feature data-api", "codegen openapi.json"]
+expected_tests = { "hocon" = 329, "wxcalc" = 20, "wxqc" = 12, "fastapi" = 5178, "zig_hocon" = 84, "wxconfig" = 15, "wxmodel" = 20, "wxdb" = 12, "wxunits" = 31, "wxtransform" = 28, "data-api" = 16, "ingest-api" = 13 }
+commit = "82106b0b14d36a767c970df32cfea37e5f0a588d"

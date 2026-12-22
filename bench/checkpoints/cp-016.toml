@@ -1,0 +1,7 @@
+id = "cp-016"
+title = "wxconfig: nastavení kontroly kvality a výpis platné konfigurace"
+stage = "E2"
+touched = ["wxconfig"]
+events = ["feature wxconfig"]
+expected_tests = { "hocon" = 329, "wxcalc" = 20, "fastapi" = 5178, "zig_hocon" = 84, "wxconfig" = 14, "wxmodel" = 20, "wxunits" = 31 }
+commit = "60c7aff229734309388316161fccc982b0c6b42c"

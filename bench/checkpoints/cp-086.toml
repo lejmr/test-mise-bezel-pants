@@ -1,0 +1,7 @@
+id = "cp-086"
+title = "cli: příkaz wx se stanicemi a denním přehledem"
+stage = "E6"
+touched = ["(root)", "cli"]
+events = ["new-member cli (late)"]
+expected_tests = { "hocon" = 351, "wxcalc" = 21, "wxqc" = 12, "fastapi" = 5178, "zig_hocon" = 132, "wxconfig" = 20, "wxmodel" = 20, "wxtransform" = 60, "wxcorrect" = 9, "wxstore" = 17, "admin-api" = 12, "cli" = 3, "data-api" = 21, "ingest-api" = 16, "simulator" = 10, "e2e" = 3, "web-ui" = 17, "web-client" = 5, "web-admin" = 11, "web-user" = 15 }
+commit = "3ffa64932555bec62c1f32d2db74083c6f8eb2bc"

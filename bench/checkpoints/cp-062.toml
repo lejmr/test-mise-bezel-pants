@@ -1,0 +1,7 @@
+id = "cp-062"
+title = "web-ui: společný rámec obou aplikací"
+stage = "E4"
+touched = ["web-admin", "web-ui", "web-user"]
+events = ["feature web-ui", "feature web-user", "feature web-admin"]
+expected_tests = { "hocon" = 329, "wxcalc" = 20, "wxqc" = 12, "fastapi" = 5178, "zig_hocon" = 84, "wxconfig" = 17, "wxmodel" = 20, "wxdb" = 17, "wxunits" = 31, "wxtransform" = 28, "admin-api" = 19, "data-api" = 19, "ingest-api" = 13, "web-ui" = 17, "web-client" = 5, "web-admin" = 9, "web-user" = 14 }
+commit = "2b2360a552b8d53b6ad789ca3a1a2d345f025920"

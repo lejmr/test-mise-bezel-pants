@@ -1,0 +1,7 @@
+id = "cp-027"
+title = "ingest-api: registrace stanic a příjem dávek měření"
+stage = "E3"
+touched = ["ingest-api"]
+events = ["feature ingest-api", "codegen openapi.json"]
+expected_tests = { "hocon" = 329, "wxcalc" = 20, "wxqc" = 12, "fastapi" = 5178, "zig_hocon" = 84, "wxconfig" = 14, "wxmodel" = 20, "wxdb" = 11, "ingest-api" = 7, "wxunits" = 31, "wxtransform" = 28 }
+commit = "be4a78c8fdca22e21fdca685626d673a66b4970e"

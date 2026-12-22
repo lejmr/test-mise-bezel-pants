@@ -1,0 +1,7 @@
+id = "cp-095"
+title = "cli: wx qc nad wxcorrect"
+stage = "E6"
+touched = ["(root)", "cli"]
+events = ["new-edge wxcorrect -> cli", "feature cli"]
+expected_tests = { "hocon" = 351, "wxcalc" = 21, "wxqc" = 13, "fastapi" = 5174, "zig_hocon" = 132, "wxconfig" = 24, "wxmodel" = 20, "wxtransform" = 60, "wxcorrect" = 10, "wxstore" = 18, "admin-api" = 13, "cli" = 5, "data-api" = 22, "ingest-api" = 16, "simulator" = 10, "e2e" = 3, "web-ui" = 17, "web-client" = 7, "web-admin" = 12, "web-user" = 16 }
+commit = "911a58a74c423d60560b93c6248aa38022fbbe51"

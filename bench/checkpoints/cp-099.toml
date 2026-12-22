@@ -1,0 +1,7 @@
+id = "cp-099"
+title = "e2e: export opravené řady a retence"
+stage = "E6"
+touched = ["e2e"]
+events = ["feature e2e"]
+expected_tests = { "hocon" = 351, "wxcalc" = 22, "wxqc" = 13, "fastapi" = 5174, "zig_hocon" = 132, "wxconfig" = 24, "wxmodel" = 20, "wxtransform" = 61, "wxcorrect" = 10, "wxstore" = 18, "admin-api" = 13, "cli" = 5, "data-api" = 23, "ingest-api" = 17, "simulator" = 10, "e2e" = 5, "web-ui" = 17, "web-client" = 7, "web-admin" = 12, "web-user" = 17 }
+commit = "d98dd53063f926219b2916ba7759688352c7697d"

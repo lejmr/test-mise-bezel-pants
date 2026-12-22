@@ -1,0 +1,7 @@
+id = "cp-057"
+title = "web-user: průběžné obnovování dat"
+stage = "E4"
+touched = ["web-user"]
+events = ["feature web-user"]
+expected_tests = { "hocon" = 329, "wxcalc" = 20, "wxqc" = 12, "fastapi" = 5178, "zig_hocon" = 84, "wxconfig" = 17, "wxmodel" = 20, "wxdb" = 17, "wxunits" = 31, "wxtransform" = 28, "admin-api" = 19, "data-api" = 19, "ingest-api" = 13, "web-client" = 5, "web-ui" = 15, "web-user" = 14 }
+commit = "e7f6744b9950970448f01a65fed6509ded0b674f"

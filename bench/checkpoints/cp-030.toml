@@ -1,0 +1,7 @@
+id = "cp-030"
+title = "ingest-api: limit velikosti dávky z konfigurace"
+stage = "E3"
+touched = ["ingest-api", "wxconfig"]
+events = ["feature ingest-api", "feature wxconfig", "codegen openapi.json"]
+expected_tests = { "hocon" = 329, "wxcalc" = 20, "wxqc" = 12, "fastapi" = 5178, "zig_hocon" = 84, "wxconfig" = 15, "wxmodel" = 20, "wxdb" = 12, "ingest-api" = 10, "wxunits" = 31, "wxtransform" = 28 }
+commit = "d3dae775499cd9479ac454b703e43461c158c4ca"

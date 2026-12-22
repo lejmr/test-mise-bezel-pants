@@ -1,0 +1,7 @@
+id = "cp-081"
+title = "hocon: upgrade na v0.6.0"
+stage = "E6"
+touched = ["(root)", "hocon", "zig_hocon"]
+events = ["vendor-upgrade hocon v0.6.0"]
+expected_tests = { "hocon" = 351, "wxcalc" = 21, "wxqc" = 12, "fastapi" = 5178, "zig_hocon" = 132, "wxconfig" = 20, "wxmodel" = 20, "wxdb" = 17, "wxunits" = 31, "wxtransform" = 29, "admin-api" = 21, "data-api" = 21, "ingest-api" = 16, "simulator" = 10, "e2e" = 3, "web-ui" = 17, "web-client" = 5, "web-admin" = 11, "web-user" = 15 }
+commit = "857883b177218b574018260b53a5dc6077049e95"

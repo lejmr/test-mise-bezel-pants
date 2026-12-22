@@ -1,0 +1,7 @@
+id = "cp-033"
+title = "data-api: řada měření stanice v časovém rozsahu"
+stage = "E3"
+touched = ["data-api"]
+events = ["feature data-api", "codegen openapi.json"]
+expected_tests = { "hocon" = 329, "wxcalc" = 20, "wxqc" = 12, "fastapi" = 5178, "zig_hocon" = 84, "wxconfig" = 15, "wxmodel" = 20, "wxdb" = 12, "wxunits" = 31, "wxtransform" = 28, "data-api" = 9, "ingest-api" = 13 }
+commit = "e1f203d76479dbea8ede708bb50898d5874ec661"

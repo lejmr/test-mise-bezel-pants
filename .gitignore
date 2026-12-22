@@ -1,0 +1,6 @@
+bench/repos/
+bench/tools/
+bench/results/run-*/
+bench/results/trial-*/
+__pycache__/
+.DS_Store

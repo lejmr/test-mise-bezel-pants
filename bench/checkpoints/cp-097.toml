@@ -1,0 +1,7 @@
+id = "cp-097"
+title = "wxcalc a wxtransform: zdánlivá teplota"
+stage = "E6"
+touched = ["wxcalc", "wxtransform"]
+events = ["feature wxcalc", "feature wxtransform"]
+expected_tests = { "hocon" = 351, "wxcalc" = 22, "wxqc" = 13, "fastapi" = 5174, "zig_hocon" = 132, "wxconfig" = 24, "wxmodel" = 20, "wxtransform" = 61, "wxcorrect" = 10, "wxstore" = 18, "admin-api" = 13, "cli" = 5, "data-api" = 22, "ingest-api" = 17, "simulator" = 10, "e2e" = 3, "web-ui" = 17, "web-client" = 7, "web-admin" = 12, "web-user" = 16 }
+commit = "e188ae99885d3cb04358aa8f544f995c24a07077"

@@ -1,0 +1,3 @@
+[tasks.build]
+extends = "bun-build"
+depends = ["//:bun-install", "//web/api-client:build"]

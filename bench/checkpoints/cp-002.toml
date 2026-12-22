@@ -1,0 +1,7 @@
+id = "cp-002"
+title = "hocon: převzetí lejmr/zig-hocon v0.1.0"
+stage = "E1"
+touched = ["hocon"]
+events = ["new-member hocon", "vendor hocon v0.1.0"]
+expected_tests = { "hocon" = 124 }
+commit = "fff3680da1220cb2a917d015dba146510f868e4d"

@@ -1,0 +1,7 @@
+id = "cp-015"
+title = "wxconfig: profily jako vrstvy nad výchozími hodnotami"
+stage = "E2"
+touched = ["wxconfig"]
+events = ["feature wxconfig"]
+expected_tests = { "hocon" = 329, "wxcalc" = 20, "fastapi" = 5178, "zig_hocon" = 84, "wxconfig" = 11, "wxmodel" = 20, "wxunits" = 31 }
+commit = "9bbbf7189a7907311031cb25b67b251bd217d0bb"

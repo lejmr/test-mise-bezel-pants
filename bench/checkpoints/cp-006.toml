@@ -1,0 +1,7 @@
+id = "cp-006"
+title = "wxunits: převody jednotek"
+stage = "E1"
+touched = ["(root)", "wxunits"]
+events = ["new-member wxunits"]
+expected_tests = { "hocon" = 124, "wxcalc" = 17, "wxmodel" = 10, "wxunits" = 14 }
+commit = "95a45f0b7c4708065e8189510896151d424311e6"

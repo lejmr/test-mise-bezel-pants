@@ -1,0 +1,24 @@
+{
+  "lockfileVersion": 2,
+  "configVersion": 1,
+  "workspaces": {
+    "": {
+      "name": "demo",
+    },
+    "web/api-client": {
+      "name": "@demo/api-client",
+      "version": "0.1.0",
+    },
+    "web/web-user": {
+      "name": "@demo/web-user",
+      "version": "0.1.0",
+      "dependencies": {
+        "@demo/api-client": "workspace:*",
+      },
+    },
+  },
+  "packages": {
+    "@demo/api-client": ["@demo/api-client@workspace:web/api-client"],
+    "@demo/web-user": ["@demo/web-user@workspace:web/web-user"]
+  }
+}

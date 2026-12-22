@@ -1,0 +1,7 @@
+id = "cp-072"
+title = "admin-api: kontrola kvality všech stanic najednou"
+stage = "E5"
+touched = ["admin-api"]
+events = ["feature admin-api", "codegen openapi.json"]
+expected_tests = { "hocon" = 331, "wxcalc" = 20, "wxqc" = 12, "fastapi" = 5178, "zig_hocon" = 91, "wxconfig" = 17, "wxmodel" = 20, "wxdb" = 17, "wxunits" = 31, "wxtransform" = 28, "admin-api" = 21, "data-api" = 20, "ingest-api" = 13, "simulator" = 7, "e2e" = 2, "web-ui" = 17, "web-client" = 5, "web-admin" = 11, "web-user" = 14 }
+commit = "abfb19ee8542cc9a7c40318eff9d35fe7615b88a"

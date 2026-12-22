@@ -1,0 +1,5 @@
+[task_templates.bun-build]
+run = "bun build src/main.ts --outdir dist"
+depends = ["//:bun-install"]
+sources = ["src/**", "package.json", "../../bun.lock", "^src/**"]
+outputs = ["dist/**"]

@@ -1,0 +1,7 @@
+id = "cp-078"
+title = "ingest-api: hromadná registrace stanic z CSV"
+stage = "E5"
+touched = ["ingest-api"]
+events = ["feature ingest-api", "codegen openapi.json"]
+expected_tests = { "hocon" = 343, "wxcalc" = 21, "wxqc" = 12, "fastapi" = 5178, "zig_hocon" = 91, "wxconfig" = 20, "wxmodel" = 20, "wxdb" = 17, "wxunits" = 31, "wxtransform" = 29, "admin-api" = 21, "data-api" = 21, "ingest-api" = 16, "simulator" = 7, "e2e" = 2, "web-ui" = 17, "web-client" = 5, "web-admin" = 11, "web-user" = 15 }
+commit = "c716dfcf35dfe56778a63409db3212d7db5739e4"

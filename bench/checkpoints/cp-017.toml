@@ -1,0 +1,7 @@
+id = "cp-017"
+title = "wxtransform: odvozené hodnoty nad wxcalc přes C ABI"
+stage = "E2"
+touched = ["(root)", "wxtransform"]
+events = ["new-member wxtransform", "cross-language-edge wxcalc -> wxtransform", "new-edge wxmodel -> wxtransform"]
+expected_tests = { "hocon" = 329, "wxcalc" = 20, "fastapi" = 5178, "zig_hocon" = 84, "wxconfig" = 14, "wxmodel" = 20, "wxtransform" = 12, "wxunits" = 31 }
+commit = "65ceb40f98d9f5b5597ce2f4f850151918f412b8"

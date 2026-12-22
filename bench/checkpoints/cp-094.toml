@@ -1,0 +1,7 @@
+id = "cp-094"
+title = "web-user: stažení řady jako CSV"
+stage = "E6"
+touched = ["web-client", "web-user"]
+events = ["feature web-client", "feature web-user"]
+expected_tests = { "hocon" = 351, "wxcalc" = 21, "wxqc" = 13, "fastapi" = 5174, "zig_hocon" = 132, "wxconfig" = 24, "wxmodel" = 20, "wxtransform" = 60, "wxcorrect" = 10, "wxstore" = 18, "admin-api" = 13, "cli" = 4, "data-api" = 22, "ingest-api" = 16, "simulator" = 10, "e2e" = 3, "web-ui" = 17, "web-client" = 7, "web-admin" = 12, "web-user" = 16 }
+commit = "c22d984e767e186167f4431c52f549397484df1c"

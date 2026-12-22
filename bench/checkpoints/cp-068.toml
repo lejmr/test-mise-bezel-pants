@@ -1,0 +1,7 @@
+id = "cp-068"
+title = "simulator: odesílání do ingest-api a příkazová řádka"
+stage = "E5"
+touched = ["simulator"]
+events = ["feature simulator"]
+expected_tests = { "hocon" = 330, "wxcalc" = 20, "wxqc" = 12, "fastapi" = 5178, "zig_hocon" = 91, "wxconfig" = 17, "wxmodel" = 20, "wxdb" = 17, "wxunits" = 31, "wxtransform" = 28, "admin-api" = 20, "data-api" = 20, "ingest-api" = 13, "simulator" = 7, "web-ui" = 17, "web-client" = 5, "web-admin" = 11, "web-user" = 14 }
+commit = "d9a29a585d5ef518e6d40e4dd083e9f702302281"

@@ -1,0 +1,7 @@
+id = "cp-018"
+title = "wxtransform: převzorkování a denní statistiky"
+stage = "E2"
+touched = ["wxtransform"]
+events = ["feature wxtransform"]
+expected_tests = { "hocon" = 329, "wxcalc" = 20, "fastapi" = 5178, "zig_hocon" = 84, "wxconfig" = 14, "wxmodel" = 20, "wxtransform" = 19, "wxunits" = 31 }
+commit = "cefd654c3f5160f1d2f91d2119ca88c32c12cbf2"

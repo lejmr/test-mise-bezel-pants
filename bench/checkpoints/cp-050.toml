@@ -1,0 +1,7 @@
+id = "cp-050"
+title = "web-client: klient admin-api s tokenem operátora"
+stage = "E4"
+touched = ["web-client"]
+events = ["feature web-client", "cross-language-edge admin-api/openapi.json -> web-client"]
+expected_tests = { "hocon" = 329, "wxcalc" = 20, "wxqc" = 12, "fastapi" = 5178, "zig_hocon" = 84, "wxconfig" = 17, "wxmodel" = 20, "wxdb" = 17, "wxunits" = 31, "wxtransform" = 28, "admin-api" = 19, "data-api" = 19, "ingest-api" = 13, "web-client" = 5, "web-ui" = 14 }
+commit = "2f80e1389c028e4feffa42867d853eb14bd7262b"
