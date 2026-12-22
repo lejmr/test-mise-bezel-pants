@@ -14,8 +14,8 @@ TypeScript, and [fastapi](https://github.com/fastapi/fastapi) with its test suit
 
 ## Look at the configurations
 
-Every tool has the whole history in its own branch and each of the 100 commits has a tag, for example `bazel/cp-086`.
-The sources are the same in all of them, only the configuration of the tool differs.
+Every tool has the whole history in its own branch, one commit after another. The sources are the same in all of them,
+only the configuration of the tool differs.
 
 | branch | tool |
 |---|---|
@@ -25,7 +25,8 @@ The sources are the same in all of them, only the configuration of the tool diff
 | [`history/bazel`](../../tree/history/bazel) | Bazel 9.3.3 |
 | [`history/apps`](../../tree/history/apps) | the sources alone, with the dependency graph in `maxi.toml` |
 
-What one commit costs in each tool, here the new CLI package:
+`bench/setup.sh` tags the commits in your clone, for example `bazel/cp-086`. Then you can see what one commit costs in
+each tool, here the new CLI package:
 
 ```sh
 git diff mise-after/cp-085 mise-after/cp-086 --stat
