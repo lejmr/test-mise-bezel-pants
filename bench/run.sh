@@ -4,7 +4,7 @@
 #   ./run.sh trial      the first 5 checkpoints of every variant, about 10 minutes: does everything run?
 #   ./run.sh            the measurement, about 2 hours
 #   ./run.sh 2          two rounds, about 4 hours: shows the noise
-#   ONLY="mise-now bazel" ./run.sh      only some variants
+#   ONLY="mise-2026.12.15 bazel-9.3.3" ./run.sh      only some variants
 #
 # Leave the Mac plugged in, open and idle. Results: results/DATE-TIME/.
 # Before every Bazel walk it deletes /var/tmp/zig-cache, the cache rules_zig shares between workspaces.
@@ -14,7 +14,7 @@ HERE=$PWD TO=100 ROUNDS=1 KIND=run
 case ${1:-1} in trial) TO=5 KIND=trial ;; [1-9]) ROUNDS=${1:-1} ;; *) sed -n '2,11p' "$0"; exit 2 ;; esac
 die() { echo "STOP: $*" >&2; exit 1; }
 [ "$(uname -sm)" = "Darwin arm64" ] || die "the configurations are pinned to macOS on Apple Silicon"
-[ -x tools/bazelisk ] && [ -d repos/bazel ] || die "run ./setup.sh first"
+[ -x tools/bazelisk ] && [ -d repos/bazel-9.3.3 ] || die "run ./setup.sh first"
 PY=""
 for p in python3 python3.14 python3.13 python3.12 python3.11 /opt/homebrew/bin/python3; do
   command -v "$p" >/dev/null && "$p" -c 'import tomllib' 2>/dev/null && { PY=$(command -v "$p"); break; }
@@ -40,7 +40,7 @@ def once():
     b = b"x" * 1_000_000
     for _ in range(600): hashlib.sha256(b).digest()
     return time.perf_counter() - t
-print(f"{time.strftime('%H:%M')} {sys.argv[1]:20} control work {min(once() for _ in range(3)):.2f} s, load {os.getloadavg()[0]:.1f}")
+print(f"{time.strftime('%H:%M')} {sys.argv[1]:30} control work {min(once() for _ in range(3)):.2f} s, load {os.getloadavg()[0]:.1f}")
 P
 }
 stop() { # only the daemons of this walk
@@ -55,8 +55,8 @@ run() { # label, tool, repository, mise version
   case " ${ONLY:-$1} " in *" $1 "*) ;; *) return ;; esac
   local label=$1$ROUND; shift; set -- "$label" "$@"
   case $label in
-    pants-zigcache*) [ -d "$3" ] || "$PY" make_fair.py pants repos/pants "$3" || die "make_fair pants" ;;
-    bazel-noquery*) [ -d "$3" ] || "$PY" make_fair.py bazel repos/bazel "$3" || die "make_fair bazel" ;;
+    pants-*-zigcache*) [ -d "$3" ] || "$PY" make_fair.py pants repos/pants-2.33.2 "$3" || die "make_fair pants" ;;
+    bazel-*-noquery*) [ -d "$3" ] || "$PY" make_fair.py bazel repos/bazel-9.3.3 "$3" || die "make_fair bazel" ;;
   esac
   echo; echo "=== $1"; speed "$1"
   [ "$2" = bazel ] && rm -rf /var/tmp/zig-cache
@@ -70,12 +70,12 @@ run() { # label, tool, repository, mise version
 }
 for r in $(seq "$ROUNDS"); do
   ROUND=""; [ "$ROUNDS" -gt 1 ] && ROUND="-round$r"
-  run mise-before mise "$HERE/repos/mise-before" mise-2026.12.2
-  run mise-now mise "$HERE/repos/mise-now" mise-2026.12.15
-  run pants pants "$HERE/repos/pants" mise-2026.12.15
-  run pants-zigcache pants "$WORK/src/pants-zigcache" mise-2026.12.15
-  run bazel bazel "$HERE/repos/bazel" mise-2026.12.15
-  run bazel-noquery bazel "$WORK/src/bazel-noquery" mise-2026.12.15
+  run mise-2026.12.2 mise "$HERE/repos/mise-2026.12.2" mise-2026.12.2
+  run mise-2026.12.15 mise "$HERE/repos/mise-2026.12.15" mise-2026.12.15
+  run pants-2.33.2 pants "$HERE/repos/pants-2.33.2" mise-2026.12.15
+  run pants-2.33.2-zigcache pants "$WORK/src/pants-2.33.2-zigcache" mise-2026.12.15
+  run bazel-9.3.3 bazel "$HERE/repos/bazel-9.3.3" mise-2026.12.15
+  run bazel-9.3.3-noquery bazel "$WORK/src/bazel-9.3.3-noquery" mise-2026.12.15
 done
 speed end
 echo; "$PY" summary.py "$OUT" | tee "$OUT/summary.txt"

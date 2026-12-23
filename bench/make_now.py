@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""The last correction of the mise configuration. The input is what make_tuned.py makes of mise-before, the output is
-mise-now: the same history where test and build do not list the root pyproject.toml in `sources`; format, lint and
+"""The last correction of the mise configuration. The input is what make_tuned.py makes of mise-2026.12.2, the output
+is mise-2026.12.15: the same history where test and build do not list the root pyproject.toml in `sources`; format, lint and
 typecheck, which read [tool.ruff] and [tool.ty] from it, still do.   make_now.py SOURCE_REPO TARGET_DIR"""
 import os, shutil, subprocess, sys
 from pathlib import Path

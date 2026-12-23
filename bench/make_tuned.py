@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Rewrites the tagged history of mise-before into the tuned mise configuration, one commit per checkpoint. make_now.py
-then turns it into mise-now, which setup.sh unpacks ready made; this is how it came to be.
+"""Rewrites the tagged history of mise-2026.12.2 into the tuned mise configuration, one commit per checkpoint.
+make_now.py then turns it into mise-2026.12.15, which setup.sh unpacks ready made; this is how it came to be.
 
     make_tuned.py SOURCE_REPO TARGET_DIR [--reference DIR]
 

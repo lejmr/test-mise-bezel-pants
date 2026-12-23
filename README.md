@@ -14,24 +14,25 @@ TypeScript, and [fastapi](https://github.com/fastapi/fastapi) with its test suit
 
 ## Look at the configurations
 
-Every tool has the whole history in its own branch, one commit after another. The sources are the same in all of them,
-only the configuration of the tool differs.
+Every tool has the whole history in its own branch, one commit after another, and the branch says which version was
+measured. The sources are the same in all of them, only the configuration of the tool differs. That is true for the two
+mise branches as well: between them I changed both the version and the configuration.
 
 | branch | tool |
 |---|---|
-| [`history/mise-before`](../../tree/history/mise-before) | mise 2026.12.2, the configuration I started with |
-| [`history/mise-now`](../../tree/history/mise-now) | mise 2026.12.15, the configuration after the changes |
-| [`history/pants`](../../tree/history/pants) | Pants 2.33.2 |
-| [`history/bazel`](../../tree/history/bazel) | Bazel 9.3.3 |
+| [`history/mise-2026.12.2`](../../tree/history/mise-2026.12.2) | mise 2026.12.2, the configuration I started with |
+| [`history/mise-2026.12.15`](../../tree/history/mise-2026.12.15) | mise 2026.12.15, the configuration after the changes |
+| [`history/pants-2.33.2`](../../tree/history/pants-2.33.2) | Pants 2.33.2 |
+| [`history/bazel-9.3.3`](../../tree/history/bazel-9.3.3) | Bazel 9.3.3 |
 | [`history/apps`](../../tree/history/apps) | the sources alone, with the dependency graph in `maxi.toml` |
 
-`bench/setup.sh` tags the commits in your clone, for example `bazel/cp-086`. Then you can see what one commit costs in
+`bench/setup.sh` tags the commits in your clone, for example `bazel-9.3.3/cp-086`. Then you can see what one commit costs in
 each tool, here the new CLI package:
 
 ```sh
-git diff mise-now/cp-085 mise-now/cp-086 --stat
-git diff pants/cp-085 pants/cp-086 --stat
-git diff bazel/cp-085 bazel/cp-086 --stat
+git diff mise-2026.12.15/cp-085 mise-2026.12.15/cp-086 --stat
+git diff pants-2.33.2/cp-085 pants-2.33.2/cp-086 --stat
+git diff bazel-9.3.3/cp-085 bazel-9.3.3/cp-086 --stat
 ```
 
 Commit messages and checkpoint titles are in Czech.
@@ -52,8 +53,8 @@ walk the script deletes `/var/tmp/zig-cache`, which rules_zig shares between rep
 To replay only a part, with one tool:
 
 ```sh
-ONLY="mise-now bazel" ./run.sh
-PATH="$PWD/tools/mise-2026.12.15:$PATH" python3 runner.py --work /tmp/maxi/try --source "$PWD/repos/mise-now" \
+ONLY="mise-2026.12.15 bazel-9.3.3" ./run.sh
+PATH="$PWD/tools/mise-2026.12.15:$PATH" python3 runner.py --work /tmp/maxi/try --source "$PWD/repos/mise-2026.12.15" \
   --results /tmp/try.jsonl phase-a mise --mode cached --from 80 --to 90
 ```
 
@@ -64,22 +65,25 @@ restarts the daemon and carries on.
 
 M4 Pro, 14 cores, two rounds on 22 and 23 December 2026. For every step the faster of the two rounds counts. The raw data are in
 [`bench/results/2026-12-22-m4pro`](bench/results/2026-12-22-m4pro), one JSON line per command with the commit, the
-seconds and every task that ran or was skipped. `python3 bench/summary.py bench/results/2026-12-22-m4pro` prints this
-table:
+seconds and every task that ran or was skipped. `python3 bench/summary.py bench/results/2026-12-22-m4pro` prints these
+numbers:
 
 | | seconds | started test suites | fastapi tests |
 |---|---:|---:|---:|
-| `mise-before` | 2132 | 643 | 31 |
-| `mise-now` | 977 | 288 | 4 |
-| `pants` | 1098 | 277 | 4 |
-| `pants-zigcache` | 1104 | 277 | 4 |
-| `bazel` | 734 | 263 | 2 |
-| `bazel-noquery` | 672 | 263 | 2 |
+| `mise-2026.12.2` | 2132 | 643 | 31 |
+| `mise-2026.12.15` | 977 | 288 | 4 |
+| `pants-2.33.2` | 1098 | 277 | 4 |
+| `pants-2.33.2-zigcache` | 1104 | 277 | 4 |
+| `bazel-9.3.3` | 734 | 263 | 2 |
+| `bazel-9.3.3-noquery` | 672 | 263 | 2 |
 
-`pants-zigcache` and `bazel-noquery` are the one-line changes to Pants and Bazel from `make_fair.py`: a Zig cache kept
+`pants-2.33.2-zigcache` and `bazel-9.3.3-noquery` are the one-line changes to Pants and Bazel from `make_fair.py`: a Zig cache kept
 between Pants sandboxes, and Bazel without the script that asks it first what is affected.
 
-`mise-now` is from the next morning, on the same Mac.
+`mise-2026.12.15` is from the next morning, on the same Mac.
+
+The files with the raw data have the names the branches had at that time: `mise-before` is `mise-2026.12.2`, `mise-now` is
+`mise-2026.12.15`, and `pants` and `bazel` have no version in the name.
 
 The seconds will be different on your machine. The number of started suites should not.
 
@@ -93,4 +97,4 @@ The seconds will be different on your machine. The number of started suites shou
 ## Found a wrong line?
 
 If you know Pants or Bazel better than I do, tell me which line of the configuration to change, in an issue or a pull
-request against `history/pants` or `history/bazel`. I will replay the hundred commits and add your number.
+request against `history/pants-2.33.2` or `history/bazel-9.3.3`. I will replay the hundred commits and add your number.

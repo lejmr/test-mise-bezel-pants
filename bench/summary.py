@@ -49,16 +49,16 @@ def suites(rows):
 def main():
     walks = {}
     for path in sorted(Path(sys.argv[1]).glob("*.jsonl*"), key=lambda p: p.name):
-        name, _, n = path.name.split(".")[0].partition("-round")
+        name, _, n = path.name.removesuffix(".xz").removesuffix(".jsonl").partition("-round")
         walks.setdefault(name, []).append(load(path))
-    print(f"{'':16}{'rounds':>16}{'faster of the rounds':>22}{'pytest':>9}{'fastapi':>9}{'Zig + TS':>10}{'all suites':>12}")
+    print(f"{'':24}{'rounds':>16}{'faster of the rounds':>22}{'pytest':>9}{'fastapi':>9}{'Zig + TS':>10}{'all suites':>12}")
     for name, rounds in walks.items():
         steps = set.intersection(*map(set, rounds))
         best = sum(min(r[s]["seconds"] for r in rounds) for s in steps)
         py, other = suites(rounds[-1])
         secs = " / ".join(f"{sum(x['seconds'] for x in r.values()):.0f}" for r in rounds)
         note = "" if len(steps) == 200 else f"   {len(steps)} of 200 steps"
-        print(f"{name:16}{secs + ' s':>16}{best:>20.0f} s{len(py):>9}{sum(m == 'fastapi' for _, m in py):>9}{len(other):>10}{len(py) + len(other):>12}{note}")
+        print(f"{name:24}{secs + ' s':>16}{best:>20.0f} s{len(py):>9}{sum(m == 'fastapi' for _, m in py):>9}{len(other):>10}{len(py) + len(other):>12}{note}")
 
 
 if __name__ == "__main__":
