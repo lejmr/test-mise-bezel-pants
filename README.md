@@ -6,7 +6,7 @@ Everything you need to repeat the measurements from two articles: the blog post 
 | | what it is | what you need |
 |---|---|---|
 | [`demo/`](demo) | the small repository from the root.cz tutorial: Zig, Python, FastAPI, Bun | mise |
-| [`bench/`](bench) | 100 commits of a bigger repository, built with mise, Pants and Bazel | a Mac with Apple Silicon, about 2 hours |
+| [`bench/`](bench) | 100 commits of a bigger repository, built with mise, Pants and Bazel | a Mac with Apple Silicon, a bit over 2 hours |
 | [`planning/`](planning) | how the time before the first task grows with the number of tasks in mise | mise |
 
 The bigger repository is synthetic. It grows from an empty root to 20 packages in Zig, Python (one uv workspace) and
@@ -21,6 +21,7 @@ only the configuration of the tool differs.
 |---|---|
 | [`history/mise-before`](../../tree/history/mise-before) | mise 2026.12.2, the configuration I started with |
 | [`history/mise-after`](../../tree/history/mise-after) | mise 2026.12.15, the configuration after the changes |
+| [`history/mise-split`](../../tree/history/mise-split) | the same, with the settings of ruff and ty in `ruff.toml` and `ty.toml` instead of `pyproject.toml` |
 | [`history/pants`](../../tree/history/pants) | Pants 2.33.2 |
 | [`history/bazel`](../../tree/history/bazel) | Bazel 9.3.3 |
 | [`history/apps`](../../tree/history/apps) | the sources alone, with the dependency graph in `maxi.toml` |
@@ -42,7 +43,7 @@ Commit messages and checkpoint titles are in Czech.
 git clone https://github.com/lejmr/test-mise-bezel-pants && cd test-mise-bezel-pants/bench
 ./setup.sh        # unpacks the repositories, downloads mise, Pants and Bazelisk with checksums
 ./run.sh trial    # the first 5 commits with every tool, about 10 minutes
-./run.sh          # all 100 commits, about 2 hours; ./run.sh 2 for two rounds
+./run.sh          # all 100 commits, a bit over 2 hours; ./run.sh 2 for two rounds
 ```
 
 On each commit it runs what a developer would: the check of what the commit affects, then the check of everything. Each
@@ -78,6 +79,14 @@ table:
 
 `pants-zigcache` and `bazel-noquery` are the one-line changes to Pants and Bazel from `make_fair.py`: a Zig cache kept
 between Pants sandboxes, and Bazel without the script that asks it first what is affected.
+
+`mise-split` came a day later and I measured it on a small Linux machine (2 vCPU), next to `mise-after` on the same machine.
+The data are in [`bench/results/2026-12-23-linux`](bench/results/2026-12-23-linux):
+
+| | seconds | pytest suites | started test suites | fastapi tests |
+|---|---:|---:|---:|---:|
+| `mise-after` | 2363 | 204 | 302 | 6 |
+| `mise-split` | 2133 | 190 | 288 | 4 |
 
 The seconds will be different on your machine. The number of started suites should not.
 

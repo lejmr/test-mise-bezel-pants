@@ -1,0 +1,3 @@
+                          rounds  faster of the rounds   pytest  fastapi  Zig + TS  all suites
+mise-after                2363 s                2363 s      204        6        98         302
+mise-split                2133 s                2133 s      190        4        98         288

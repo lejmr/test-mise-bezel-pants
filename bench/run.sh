@@ -2,8 +2,8 @@
 # Walks every variant through its 100 checkpoints, each from empty caches, one after another.
 #
 #   ./run.sh trial      the first 5 checkpoints of every variant, about 10 minutes: does everything run?
-#   ./run.sh            the measurement, about 2 hours
-#   ./run.sh 2          two rounds, about 4 hours: shows the noise
+#   ./run.sh            the measurement, a bit over 2 hours
+#   ./run.sh 2          two rounds, almost 5 hours: shows the noise
 #   ONLY="mise-after bazel" ./run.sh      only some variants
 #
 # Leave the Mac plugged in, open and idle. Results: results/DATE-TIME/.
@@ -72,6 +72,7 @@ for r in $(seq "$ROUNDS"); do
   ROUND=""; [ "$ROUNDS" -gt 1 ] && ROUND="-round$r"
   run mise-before mise "$HERE/repos/mise-before" mise-before
   run mise-after mise "$HERE/repos/mise-after" mise-after
+  run mise-split mise "$HERE/repos/mise-split" mise-after
   run pants pants "$HERE/repos/pants" mise-after
   run pants-zigcache pants "$WORK/src/pants-zigcache" mise-after
   run bazel bazel "$HERE/repos/bazel" mise-after

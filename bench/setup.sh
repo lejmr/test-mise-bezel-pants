@@ -6,9 +6,9 @@ cd "$(dirname "$0")"
 
 # The commits of every tool are in the branches history/*, one after another. Tag them in this clone: bazel/cp-086 is
 # commit 86 in Bazel. cp-000 is the empty root, which history/apps does not have.
-git rev-parse -q --verify refs/remotes/origin/history/bazel >/dev/null \
+git rev-parse -q --verify refs/remotes/origin/history/mise-split >/dev/null \
   || git fetch -q origin 'refs/heads/history/*:refs/remotes/origin/history/*'
-for v in apps mise-before mise-after pants bazel; do
+for v in apps mise-before mise-after mise-split pants bazel; do
   git rev-parse -q --verify "refs/tags/$v/cp-100" >/dev/null && continue
   n=0; [ "$v" = apps ] && n=1
   for c in $(git rev-list --reverse "origin/history/$v"); do
@@ -17,7 +17,7 @@ for v in apps mise-before mise-after pants bazel; do
   done
 done
 
-for v in apps mise-before mise-after pants bazel; do
+for v in apps mise-before mise-after mise-split pants bazel; do
   [ -d "repos/$v" ] && continue
   git init -q -b main "repos/$v.tmp"
   git -C "repos/$v.tmp" fetch -q --no-tags "$(git rev-parse --absolute-git-dir)" "refs/tags/$v/*:refs/tags/*"
