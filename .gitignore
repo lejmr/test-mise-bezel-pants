@@ -1,0 +1,10 @@
+zig-out/
+.zig-cache/
+dist/
+.venv/
+__pycache__/
+.pytest_cache/
+node_modules/
+**/src/generated/
+py/data-api/openapi.json
+py/calc/src/calc/_lib/

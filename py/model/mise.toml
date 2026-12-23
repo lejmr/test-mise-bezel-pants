@@ -1,0 +1,3 @@
+[tasks]
+build.extends = "py-build"
+test.extends = "py-test"

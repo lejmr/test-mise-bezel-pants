@@ -1,0 +1,13 @@
+[tasks.build]
+extends = "py-build"
+
+[tasks.test]
+extends = "py-test"
+depends = ["//py/calc:lib-install"]
+
+# the OpenAPI schema the web client is generated from; FastAPI prints it from the app, so it is not committed
+[tasks.openapi]
+run = "uv run --frozen python -m data_api.openapi > openapi.json"
+depends = ["//py/calc:lib-install"]
+sources = ["src/**", "pyproject.toml", "../../uv.lock", "../../.python-version", "^src/**"]
+outputs = ["openapi.json"]

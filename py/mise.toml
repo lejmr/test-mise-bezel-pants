@@ -1,0 +1,9 @@
+[task_templates.py-build]
+run = "uv build --wheel --out-dir dist --quiet"
+sources = ["src/**", "pyproject.toml", "../../.python-version"]
+outputs = ["dist/*.whl"]
+
+[task_templates.py-test]
+run = "uv run --frozen pytest -q"
+# ^src/**: the code of the workspace members this one depends on (editable installs run it in place)
+sources = ["src/**", "tests/**", "pyproject.toml", "../../uv.lock", "../../.python-version", "^src/**"]

@@ -1,0 +1,6 @@
+[tasks.build]
+extends = "py-build"
+
+[tasks.test]
+extends = "py-test"
+depends = ["//py/calc:lib-install"]

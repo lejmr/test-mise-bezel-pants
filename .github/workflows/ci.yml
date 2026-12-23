@@ -1,0 +1,25 @@
+# The steps are copied from the root.cz article word for word.
+name: ci
+on: push
+jobs:
+  ci:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: jdx/mise-action@v5
+        with:
+          min_version: 2026.12.8   # bez `version` se nainstaluje nejnovější vydání
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.local/state/mise/task-sources
+            ~/.local/state/mise/task-auto-outputs
+            libs/*/zig-out
+            py/calc/src/calc/_lib
+            py/*/dist
+            py/data-api/openapi.json
+            web/api-client/src/generated
+            web/*/dist
+          key: mise-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('**/mise.toml') }}-${{ github.sha }}
+          restore-keys: mise-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('**/mise.toml') }}-
+      - run: mise run ci

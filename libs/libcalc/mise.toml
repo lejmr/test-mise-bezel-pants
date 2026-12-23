@@ -1,0 +1,6 @@
+[tools]
+zig = "0.17.1"
+
+[tasks]
+build.extends = "zig-build"
+test.extends = "zig-test"
