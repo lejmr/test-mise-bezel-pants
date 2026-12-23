@@ -6,9 +6,9 @@ cd "$(dirname "$0")"
 
 # The commits of every tool are in the branches history/*, one after another. Tag them in this clone: bazel/cp-086 is
 # commit 86 in Bazel. cp-000 is the empty root, which history/apps does not have.
-git rev-parse -q --verify refs/remotes/origin/history/mise-split >/dev/null \
+git rev-parse -q --verify refs/remotes/origin/history/mise-now >/dev/null \
   || git fetch -q origin 'refs/heads/history/*:refs/remotes/origin/history/*'
-for v in apps mise-before mise-after mise-split pants bazel; do
+for v in apps mise-before mise-now pants bazel; do
   git rev-parse -q --verify "refs/tags/$v/cp-100" >/dev/null && continue
   n=0; [ "$v" = apps ] && n=1
   for c in $(git rev-list --reverse "origin/history/$v"); do
@@ -17,7 +17,7 @@ for v in apps mise-before mise-after mise-split pants bazel; do
   done
 done
 
-for v in apps mise-before mise-after mise-split pants bazel; do
+for v in apps mise-before mise-now pants bazel; do
   [ -d "repos/$v" ] && continue
   git init -q -b main "repos/$v.tmp"
   git -C "repos/$v.tmp" fetch -q --no-tags "$(git rev-parse --absolute-git-dir)" "refs/tags/$v/*:refs/tags/*"
@@ -39,7 +39,7 @@ get() { # target, sha256, URL
   echo "$1"
 }
 gh=https://github.com
-get tools/mise-before/mise 9acf9d2f2ffcaef48f49be45367e0651a40e87ace707694e2e0f3ac1ad3199e1 $gh/jdx/mise/releases/download/v2026.12.2/mise-v2026.12.2-macos-arm64
-get tools/mise-after/mise b49fa1881188ddc1b3e79f4667b8f1584be0749a981c4947d1b677fe20fc1ac9 $gh/jdx/mise/releases/download/v2026.12.15/mise-v2026.12.15-macos-arm64
+get tools/mise-2026.12.2/mise 9acf9d2f2ffcaef48f49be45367e0651a40e87ace707694e2e0f3ac1ad3199e1 $gh/jdx/mise/releases/download/v2026.12.2/mise-v2026.12.2-macos-arm64
+get tools/mise-2026.12.15/mise b49fa1881188ddc1b3e79f4667b8f1584be0749a981c4947d1b677fe20fc1ac9 $gh/jdx/mise/releases/download/v2026.12.15/mise-v2026.12.15-macos-arm64
 get tools/pants 687229e71caa059a7ce009f57c02dbb7795a05d050e1dbfa2d933d8ec3600d78 $gh/pantsbuild/scie-pants/releases/download/v0.13.4/scie-pants-macos-aarch64
 get tools/bazelisk c3e737c6728970d967a9b0a06d1314fe1b829224f13ffc2360b9b97dae8db0d8 $gh/bazelbuild/bazelisk/releases/download/v1.31.0/bazelisk-darwin-arm64

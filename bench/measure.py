@@ -15,7 +15,7 @@ ROOT = HERE / "repos"
 WORK = Path("/tmp/maxi/variants")
 SYSTEM_PATH = "/usr/bin:/bin:/usr/sbin:/sbin"
 LAUNCHERS = {
-    "mise": shutil.which("mise") or str(HERE / "tools/mise-after/mise"),  # run.sh puts the measured version first on PATH
+    "mise": shutil.which("mise") or str(HERE / "tools/mise-2026.12.15/mise"),  # run.sh puts the measured version first on PATH
     "bazel": str(HERE / "tools/bazelisk"),
     "pants": str(HERE / "tools/pants"),  # scie-pants
 }
