@@ -6,3 +6,7 @@ class Reading:
     station: str
     temperature: float  # °C
     humidity: float  # %
+
+
+def label1(r: Reading) -> str:
+    return f"{r.station}: {r.temperature + 1} °C"
