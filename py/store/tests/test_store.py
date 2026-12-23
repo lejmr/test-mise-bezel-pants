@@ -7,3 +7,7 @@ def test_dew_points():
     s.add(Reading("Praha", 20.0, 50.0))
     assert s.stations() == ["Praha"]
     assert s.dew_points("Praha") == [10.0]
+
+
+def test_no_readings():
+    assert Store().stations() == []
