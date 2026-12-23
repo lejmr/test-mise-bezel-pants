@@ -10,3 +10,4 @@ mise generate git-pre-commit --write   # optional: run the tests before each com
 ```
 
 `./situations.sh` replays common changes on a temporary copy and prints which tasks mise ran.
+more docs
