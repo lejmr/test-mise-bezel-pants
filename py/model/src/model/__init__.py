@@ -14,3 +14,7 @@ def label1(r: Reading) -> str:
 
 def label2(r: Reading) -> str:
     return f"{r.station}: {r.temperature + 2} °C"
+
+
+def label3(r: Reading) -> str:
+    return f"{r.station}: {r.temperature + 3} °C"
