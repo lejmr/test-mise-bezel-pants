@@ -11,3 +11,7 @@ def test_dew_points():
 
 def test_no_readings():
     assert Store().stations() == []
+
+
+def test_empty_store():
+    assert Store().stations() == []
