@@ -8,7 +8,7 @@ outputs = ["src/calc/_lib/**"]
 [tasks.build]
 extends = "py-build"
 depends = ["lib-install"]
-sources = ["src/**", "pyproject.toml", "hatch_build.py"]
+sources = ["src/**", "pyproject.toml", "hatch_build.py", "../../.python-version"]
 
 [tasks.test]
 extends = "py-test"

@@ -9,5 +9,5 @@ depends = ["//py/calc:lib-install"]
 [tasks.openapi]
 run = "uv run --frozen python -m data_api.openapi > openapi.json"
 depends = ["//py/calc:lib-install"]
-sources = ["src/**", "pyproject.toml", "../../uv.lock", "^src/**"]
+sources = ["src/**", "pyproject.toml", "../../uv.lock", "../../.python-version", "^src/**"]
 outputs = ["openapi.json"]
