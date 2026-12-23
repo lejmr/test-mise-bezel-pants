@@ -1,5 +1,5 @@
 [task_templates.zig-build]
-run = "zig build -Doptimize=ReleaseFast"
+run = "zig build -Doptimize=ReleaseFast -Dcpu=baseline"
 sources = ["src/**", "build.zig", "build.zig.zon"]
 outputs = ["zig-out/**"]
 
